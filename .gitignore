@@ -1,0 +1,27 @@
+# Rahasia: hanya .env.example yang boleh masuk repo
+.env
+.env.*
+!.env.example
+
+# Log dan hasil pengujian
+logs/
+*.log
+coverage.out
+*.test
+
+# Hasil build
+*.exe
+/TeaterKu
+/bin/
+/tmp/
+
+# Dokumen kerja lokal
+/RANCANGAN.md
+/CLAUDE.md
+/.claude/
+
+# Editor dan sistem operasi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
