@@ -1,0 +1,267 @@
+# TeaterKu
+
+Backend (REST API) untuk reservasi tiket bioskop, dibuat dengan Go, Fiber, dan MongoDB.
+
+> Tugas Kelompok UAS Praktikum Pemrograman Backend Lanjut.
+> **Status: dalam pengerjaan.** Perkembangan tiap fitur ada di tabel [Fitur](#fitur).
+
+## Tentang Proyek
+
+Pengguna dapat melihat film dan jadwal tayang, memilih kursi, lalu memesannya. Admin mengelola genre, film, studio, dan jadwal tayang, serta melihat laporan okupansi dan pendapatan.
+
+Masalah utama yang diselesaikan adalah **pemesanan ganda**: satu kursi pada satu jadwal tayang tidak boleh dipesan dua orang, walaupun permintaannya datang hampir bersamaan.
+
+Pembayaran online, upload poster, dan frontend berada di luar cakupan.
+
+## Fitur
+
+| Fitur                                   | Akses                 | Status |
+| --------------------------------------- | --------------------- | ------ |
+| Kelola film: tambah, lihat, ubah, hapus | Admin (lihat: publik) | Belum  |
+| Genre                                   | Admin (lihat: publik) | Belum  |
+| Register, login, refresh token, logout  | Semua                 | Belum  |
+| Studio dan denah kursi                  | Admin                 | Belum  |
+| Jadwal tayang                           | Admin (lihat: publik) | Belum  |
+| Pesan, lihat, dan batalkan reservasi    | User                  | Belum  |
+| Laporan okupansi dan pendapatan         | Admin                 | Belum  |
+
+Keterangan status: **Belum** · **Kerangka** (route terdaftar, menjawab `501 Not Implemented`) · **Selesai**.
+
+## Role
+
+| Role  | Hak akses                                                                                           |
+| ----- | --------------------------------------------------------------------------------------------------- |
+| Tamu  | Melihat film, genre, dan jadwal tayang                                                              |
+| User  | Hak tamu, ditambah melihat denah kursi, memesan, serta melihat dan membatalkan reservasinya sendiri |
+| Admin | Mengelola genre, film, studio, dan jadwal; melihat semua reservasi dan laporan; mengubah role user  |
+
+Registrasi selalu menghasilkan role user. Admin pertama dibuat lewat seeder.
+
+## Teknologi
+
+| Kebutuhan            | Pilihan                               |
+| -------------------- | ------------------------------------- |
+| Bahasa dan framework | Go 1.25+, Fiber v2                    |
+| Database             | MongoDB 9.0 dengan driver resmi Go v2 |
+| Autentikasi          | JWT dan bcrypt                        |
+| Validasi             | go-playground/validator v10           |
+| Dokumentasi API      | Swagger (swaggo/swag)                 |
+| Deployment           | Docker dan Docker Compose             |
+
+## Cara Menjalankan
+
+### Dengan Docker
+
+Hanya butuh Docker, tanpa memasang Go atau MongoDB.
+
+```bash
+git clone https://github.com/aryaigede/TeaterKu.git
+cd TeaterKu
+cp .env.example .env      # isi JWT_SECRET dan SEED_ADMIN_*
+docker compose up -d --build
+docker compose run --rm api -role=seed
+curl http://localhost:8080/api/v1/health
+```
+
+### Tanpa Docker
+
+Butuh Go 1.25 atau lebih baru dan MongoDB yang berjalan di `localhost:27017`.
+
+```bash
+cp .env.example .env      # isi JWT_SECRET dan SEED_ADMIN_*
+go mod tidy
+go run . -role=seed
+go run . -role=api
+curl http://localhost:3000/api/v1/health
+```
+
+Perintah seed mengisi data awal dan aman dijalankan berulang kali.
+
+### Konfigurasi
+
+Seluruh variabel ada di `.env.example`. Yang perlu diperhatikan:
+
+| Variabel                                                         | Keterangan                                                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `JWT_SECRET`                                                     | Wajib, minimal 32 karakter acak. Buat dengan `openssl rand -hex 32`               |
+| `SEED_ADMIN_USERNAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Akun admin pertama                                                                |
+| `MONGO_URI`, `MONGO_DATABASE`                                    | Alamat dan nama database. Di Docker, `MONGO_URI` diatur oleh `docker-compose.yml` |
+| `APP_TIMEZONE`                                                   | Zona waktu untuk filter tanggal jadwal, bawaannya `Asia/Jakarta`                  |
+| `SWAGGER_ENABLED`                                                | `true` untuk menyalakan Swagger UI                                                |
+
+### Pengujian
+
+```bash
+go test ./...
+```
+
+## Dokumentasi API
+
+Dengan `SWAGGER_ENABLED=true`, buka `/swagger/index.html` di alamat server.
+
+Semua endpoint diawali `/api/v1`. Endpoint yang butuh login memakai header `Authorization: Bearer <access_token>`.
+
+| Method                   | Endpoint                                                         | Akses              |
+| ------------------------ | ---------------------------------------------------------------- | ------------------ |
+| GET                      | `/health`                                                        | Publik             |
+| POST                     | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | Publik             |
+| GET                      | `/auth/me`                                                       | Login              |
+| GET                      | `/movies`, `/movies/:id`                                         | Publik             |
+| POST, PUT, PATCH, DELETE | `/movies`, `/movies/:id`                                         | Admin              |
+| GET                      | `/genres`                                                        | Publik             |
+| POST, PUT, DELETE        | `/genres`, `/genres/:id`                                         | Admin              |
+| GET, POST                | `/studios`                                                       | Admin              |
+| GET                      | `/showtimes`                                                     | Publik             |
+| POST, PATCH, DELETE      | `/showtimes`, `/showtimes/:id`                                   | Admin              |
+| GET                      | `/showtimes/:id/seats`                                           | Login              |
+| POST                     | `/reservations`                                                  | Login              |
+| GET                      | `/reservations/mine`                                             | Login              |
+| GET                      | `/reservations/:id`                                              | Pemilik atau admin |
+| PATCH                    | `/reservations/:id`                                              | Pemilik            |
+| GET                      | `/reservations`                                                  | Admin              |
+| GET                      | `/reports/occupancy`, `/reports/revenue`                         | Admin              |
+| GET, PATCH               | `/users`, `/users/:id/role`                                      | Admin              |
+
+Contoh respons:
+
+```json
+{ "success": true, "message": "film berhasil dibuat", "data": {} }
+```
+
+```json
+{
+  "success": false,
+  "code": "VALIDATION_ERROR",
+  "message": "validasi gagal",
+  "fields": { "title": "wajib diisi" },
+  "request_id": "10338117-..."
+}
+```
+
+## Rancangan Database
+
+Data disimpan dalam delapan koleksi MongoDB. Kursi disimpan langsung di dalam dokumen reservasi, dan ringkasan film serta studio disalin ke jadwal supaya bisa ditampilkan tanpa menggabungkan koleksi.
+
+```mermaid
+erDiagram
+    ROLES ||--o{ USERS : "dimiliki"
+    USERS ||--o{ REFRESH_TOKENS : "punya"
+    USERS ||--o{ RESERVATIONS : "membuat"
+    GENRES ||--o{ MOVIES : "mengelompokkan"
+    MOVIES ||--o{ SHOWTIMES : "punya jadwal"
+    STUDIOS ||--o{ SHOWTIMES : "tempat tayang"
+    SHOWTIMES ||--o{ RESERVATIONS : "dipesan"
+
+    ROLES {
+        string _id PK "admin, user"
+        string description
+        array permissions "disarangkan"
+    }
+    USERS {
+        ObjectID _id PK
+        string username UK
+        string email UK
+        string password "hash bcrypt"
+        string role FK
+        bool is_active
+        date created_at
+    }
+    REFRESH_TOKENS {
+        ObjectID _id PK
+        ObjectID user_id FK
+        string token_hash UK
+        date expires_at "TTL index"
+        date revoked_at
+        date created_at
+    }
+    GENRES {
+        ObjectID _id PK
+        string name UK
+        date created_at
+    }
+    MOVIES {
+        ObjectID _id PK
+        string title
+        string description
+        string poster_url
+        int duration_minutes
+        object genre FK "_id, name"
+        date created_at
+        date updated_at
+        date deleted_at "soft delete"
+    }
+    STUDIOS {
+        ObjectID _id PK
+        string name UK
+        int rows
+        int seats_per_row
+        date created_at
+    }
+    SHOWTIMES {
+        ObjectID _id PK
+        object movie FK "_id, title, duration_minutes"
+        object studio FK "_id, name, rows, seats_per_row"
+        date start_time
+        date end_time
+        array time_slots "unik per studio"
+        int price
+        string status "scheduled, cancelled"
+        int version
+        date created_at
+    }
+    RESERVATIONS {
+        ObjectID _id PK
+        ObjectID user_id FK
+        object showtime FK "_id, movie_title, studio_name, start_time"
+        array seats "unik per jadwal"
+        int price_per_seat
+        int total_price
+        string status "confirmed, cancelled"
+        date created_at
+        date cancelled_at
+    }
+```
+
+### Mencegah Pemesanan Ganda
+
+Memeriksa kursi lalu menyimpan reservasi dalam dua langkah tidak aman: dua permintaan bisa sama-sama lolos pemeriksaan. Karena itu penjagaannya diserahkan ke database, lewat index unik pada pasangan jadwal dan kursi yang hanya berlaku untuk reservasi aktif. Jika salah satu kursi sudah dipesan, seluruh reservasi ditolak dengan `409 Conflict`. Saat reservasi dibatalkan, kursinya otomatis bisa dipesan lagi.
+
+## Struktur Proyek
+
+```
+app/
+  model/         entitas, request, dan response
+  repository/    akses data ke MongoDB
+  service/       aturan bisnis dan penerima request
+config/          environment, logger, perakitan aplikasi
+database/        koneksi MongoDB
+docs/            hasil generate Swagger dan gambar ERD
+helper/          respons, error, validasi, JWT
+middleware/      autentikasi, hak akses, log request
+route/           pemetaan URL
+main.go          titik masuk aplikasi
+seed.go          data awal
+```
+
+Arah dependency: `route → service → repository → model`.
+
+## Anggota Kelompok
+
+| Nama | NIM | Peran                                   |
+| ---- | --- | --------------------------------------- |
+| Arya | 127 | Git Master, film, reservasi             |
+| Isa  | 130 | Database, Docker, studio, jadwal tayang |
+| Ryan | 129 | Helper, genre, laporan                  |
+| Fina | 128 | Autentikasi, hak akses, dokumentasi     |
+
+## Sumber Bantuan
+
+| Bagian                      | Alat bantu | Bantuan yang diberikan                                                               |
+| --------------------------- | ---------- | ------------------------------------------------------------------------------------ |
+| Rancangan sistem dan README | Claude     | Penyusunan rancangan, pengujian pola pencegah pemesanan ganda, dan penulisan dokumen |
+
+## Referensi
+
+- Modul Praktikum Pemrograman Backend Lanjut
+- [Movie Reservation System, roadmap.sh](https://roadmap.sh/projects/movie-reservation-system)
+- [yeboahd24/movie-reservation-system](https://github.com/yeboahd24/movie-reservation-system) sebagai referensi fitur
