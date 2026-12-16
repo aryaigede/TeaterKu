@@ -2,19 +2,39 @@
 package service
 
 import (
+	"context"
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 
+	"github.com/aryaigede/TeaterKu/app/model"
 	"github.com/aryaigede/TeaterKu/helper"
 )
 
-// HealthService melaporkan kondisi server. Pemeriksaan MongoDB menyusul di T11.
-type HealthService struct{}
+const pingTimeout = 2 * time.Second
 
-func NewHealthService() *HealthService {
-	return &HealthService{}
+// Pinger dipenuhi oleh database.Mongo. Dengan interface ini, service tidak
+// mengenal MongoDB dan bisa diuji tanpa database.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// HealthService melaporkan kondisi server dan database.
+type HealthService struct {
+	database Pinger
+}
+
+func NewHealthService(database Pinger) *HealthService {
+	return &HealthService{database: database}
 }
 
 // Check menangani GET /health.
 func (s *HealthService) Check(c *fiber.Ctx) error {
-	return helper.OK(c, "server berjalan", nil)
+	ctx, cancel := context.WithTimeout(c.UserContext(), pingTimeout)
+	defer cancel()
+
+	if err := s.database.Ping(ctx); err != nil {
+		return helper.ServiceUnavailable("database tidak bisa dihubungi", err)
+	}
+	return helper.OK(c, "server berjalan", model.HealthResponse{Database: "up"})
 }
