@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "dc46bb32-d4c3-4d22-b4a4-1b8181ccfcb9",
     "name": "TeaterKu - Movie",
-    "description": "Uji fitur film TeaterKu dari awal sampai akhir (tugas T21). Acuan status: RANCANGAN.md bagian 8.\n\n**Cara memakai**\n1. Jalankan MongoDB, lalu `go run . -role=seed` dan `go run .`.\n2. Import koleksi ini beserta `teaterku-local.postman_environment.json`, lalu pilih environment **TeaterKu Local** di kanan atas Postman.\n3. Isi `genreId` di environment dengan `_id` salah satu dokumen koleksi `genres` (24 karakter hex).\n4. Jalankan seluruh koleksi lewat Collection Runner, berurutan dari 01. Folder A harus dijalankan sebelum folder B, karena 19–21 memakai film yang dihapus di 07.\n\n`movieId`, `title200`, dan `title201` diisi otomatis oleh script.\nSetiap request juga diperiksa oleh test tingkat koleksi: tidak boleh ada respons 500.\nEndpoint film belum dijaga login (T30b), jadi tidak ada token.",
+    "description": "Uji fitur film TeaterKu dari awal sampai akhir (tugas T21). Acuan status: RANCANGAN.md bagian 8.\n\n**Cara memakai**\n1. Jalankan MongoDB, lalu `go run . -role=seed` dan `go run .`.\n2. Import koleksi ini beserta `teaterku-local.postman_environment.json`, lalu pilih environment **TeaterKu Local** di kanan atas Postman.\n3. Isi `genreId` di environment dengan `_id` salah satu dokumen koleksi `genres` (24 karakter hex).\n4. Jalankan seluruh koleksi lewat Collection Runner, berurutan dari 01. Urutannya penting: 19–21 memakai film yang dihapus di 07, sedangkan folder C dan D memakai film dari 13 dan 14.\n\nVariabel lain diisi otomatis oleh script. Jangan menambahkannya ke environment, karena nilai environment menutupi nilai dari script.\nSetiap request juga diperiksa oleh test tingkat koleksi: tidak boleh ada respons 500.\nEndpoint film belum dijaga login (T30b), jadi tidak ada token.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -385,7 +385,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"judul 200 karakter dan durasi 600 diterima → 201\", () => pm.response.to.have.status(201));"
+                  "pm.test(\"judul 200 karakter dan durasi 600 diterima → 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"olderMovieId\", pm.response.json().data.id);"
                 ]
               }
             }
@@ -413,7 +414,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"durasi 1 diterima → 201\", () => pm.response.to.have.status(201));"
+                  "pm.test(\"durasi 1 diterima → 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"newerMovieId\", pm.response.json().data.id);"
                 ]
               }
             }
@@ -644,6 +646,275 @@
           ]
         }
       ]
+    },
+    {
+      "name": "C. PATCH kosong, limit, pagination, dan filter (24-33)",
+      "item": [
+        {
+          "name": "24 PATCH kosong",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{newerMovieId}}",
+            "description": "Film masih ada, jadi 400 berasal dari isi request yang kosong.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "25 Limit bukan angka",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "26 Limit 0",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"kode VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"fields.limit ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.limit).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "27 Limit 101",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"kode VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"fields.limit ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.limit).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "28 Halaman pertama",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=1",
+            "description": "Film dari request 13 dan 14 adalah dua film terbaru."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"hanya berisi film terbaru (14)\", () =>\n  pm.expect(b.data.map(m => m.id)).to.eql([pm.collectionVariables.get(\"newerMovieId\")]));",
+                  "pm.test(\"masih ada halaman berikutnya\", () => pm.expect(b.meta.has_more).to.eql(true));",
+                  "pm.test(\"next_before adalah id film terakhir di halaman ini\", () =>\n  pm.expect(b.meta.next_before).to.eql(pm.collectionVariables.get(\"newerMovieId\")));",
+                  "pm.collectionVariables.set(\"nextBefore\", b.meta.next_before || \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "29 Halaman kedua",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=1&before={{nextBefore}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().data.map(m => m.id);",
+                  "pm.test(\"berisi film sebelumnya (13), tidak mengulang film 14\", () =>\n  pm.expect(ids).to.eql([pm.collectionVariables.get(\"olderMovieId\")]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "30 Before salah format",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?before=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "31 Filter genre",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?genre_id={{genreId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const movies = pm.response.json().data;",
+                  "pm.test(\"film 13 dan 14 ada di daftar\", () =>\n  pm.expect(movies.map(m => m.id)).to.include.members([\n    pm.collectionVariables.get(\"olderMovieId\"), pm.collectionVariables.get(\"newerMovieId\")]));",
+                  "pm.test(\"semua film bergenre itu\", () =>\n  movies.forEach(m => pm.expect(m.genre.id).to.eql(pm.variables.get(\"genreId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "32 Filter genre tanpa film",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?genre_id=000000000000000000000000",
+            "description": "Membuktikan filter benar-benar dipakai: tanpa filter, film 13 dan 14 akan muncul."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"data array kosong, bukan null\", () => pm.expect(pm.response.json().data).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "33 Filter genre salah format",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?genre_id=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "D. Hapus film uji (34-35)",
+      "item": [
+        {
+          "name": "34 Hapus film 13",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{olderMovieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "35 Hapus film 14",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{newerMovieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "event": [
@@ -668,6 +939,18 @@
     },
     {
       "key": "title201",
+      "value": ""
+    },
+    {
+      "key": "olderMovieId",
+      "value": ""
+    },
+    {
+      "key": "newerMovieId",
+      "value": ""
+    },
+    {
+      "key": "nextBefore",
       "value": ""
     }
   ]
