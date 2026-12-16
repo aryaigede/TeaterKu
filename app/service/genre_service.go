@@ -68,3 +68,26 @@ func (s *GenreService) updateAndSync(ctx context.Context, id, name string) (mode
 	}
 	return updated, nil
 }
+
+// deleteIfUnused mengunci genre terlebih dahulu (BeginDelete) sebelum memeriksa
+// apakah masih dipakai film aktif, sehingga tidak ada film baru yang bisa dibuat
+// dengan genre ini di celah waktu penghapusan.
+func (s *GenreService) deleteIfUnused(ctx context.Context, id string) error {
+	if err := s.genres.BeginDelete(ctx, id); err != nil {
+		return err
+	}
+
+	inUse, err := s.movies.ExistsByGenreID(ctx, id)
+	if err != nil {
+		_ = s.genres.RevertDelete(ctx, id)
+		return err
+	}
+	if inUse {
+		if revertErr := s.genres.RevertDelete(ctx, id); revertErr != nil {
+			return revertErr
+		}
+		return helper.Conflict(helper.CodeGenreInUse, "genre masih digunakan oleh film")
+	}
+
+	return s.genres.Delete(ctx, id)
+}

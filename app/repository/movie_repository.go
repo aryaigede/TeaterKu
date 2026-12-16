@@ -30,6 +30,8 @@ type MovieRepository interface {
 	// UpdateGenreName menyelaraskan salinan genre.name pada koleksi movies saat
 	// nama genre diubah.
 	UpdateGenreName(ctx context.Context, genreID, name string) error
+	// ExistsByGenreID memeriksa apakah masih ada film aktif yang memakai genre.
+	ExistsByGenreID(ctx context.Context, genreID string) (bool, error)
 }
 
 // movieDocument adalah bentuk film di koleksi movies.
@@ -251,6 +253,25 @@ func (r *movieRepository) UpdateGenreName(ctx context.Context, genreID, name str
 		return translateError("menyelaraskan nama genre di film", err)
 	}
 	return nil
+}
+
+// ExistsByGenreID memeriksa apakah masih ada minimal satu film aktif
+// (deleted_at == nil) yang memakai genre terkait.
+func (r *movieRepository) ExistsByGenreID(ctx context.Context, genreID string) (bool, error) {
+	objectID, err := parseID(genreID)
+	if err != nil {
+		return false, err
+	}
+
+	filter := bson.D{
+		{Key: "genre._id", Value: objectID},
+		{Key: "deleted_at", Value: nil},
+	}
+	count, err := r.collection.CountDocuments(ctx, filter, options.Count().SetLimit(1))
+	if err != nil {
+		return false, translateError("memeriksa pemakaian genre di film", err)
+	}
+	return count > 0, nil
 }
 
 // activeMovie membuat filter untuk satu film yang belum dihapus.

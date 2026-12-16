@@ -19,9 +19,12 @@ import (
 
 type fakeGenreRepo struct {
 	repository.GenreRepository
-	genres  []model.Genre
-	updated model.Genre
-	err     error
+	genres   []model.Genre
+	updated  model.Genre
+	err      error
+	beginErr error
+	reverted bool
+	deleted  bool
 }
 
 func (f *fakeGenreRepo) FindAll(context.Context) ([]model.Genre, error) {
@@ -38,17 +41,37 @@ func (f *fakeGenreRepo) Update(_ context.Context, id, name string) (model.Genre,
 	return model.Genre{ID: id, Name: name}, nil
 }
 
+func (f *fakeGenreRepo) BeginDelete(context.Context, string) error {
+	return f.beginErr
+}
+
+func (f *fakeGenreRepo) RevertDelete(context.Context, string) error {
+	f.reverted = true
+	return nil
+}
+
+func (f *fakeGenreRepo) Delete(context.Context, string) error {
+	f.deleted = true
+	return f.err
+}
+
 type fakeGenreMoviesRepo struct {
 	repository.MovieRepository
 	syncedID   string
 	syncedName string
 	syncErr    error
+	inUse      bool
+	existsErr  error
 }
 
 func (f *fakeGenreMoviesRepo) UpdateGenreName(_ context.Context, genreID, name string) error {
 	f.syncedID = genreID
 	f.syncedName = name
 	return f.syncErr
+}
+
+func (f *fakeGenreMoviesRepo) ExistsByGenreID(context.Context, string) (bool, error) {
+	return f.inUse, f.existsErr
 }
 
 func callGenreList(t *testing.T, repo repository.GenreRepository) (int, string) {
@@ -145,6 +168,64 @@ func TestGenreUpdateAndSync(t *testing.T) {
 		}
 		if movies.syncedID != "" {
 			t.Errorf("sinkronisasi film seharusnya tidak dipanggil saat update gagal")
+		}
+	})
+}
+
+func TestGenreDeleteIfUnused(t *testing.T) {
+	const id = "64b7f0c2a1b2c3d4e5f60701"
+
+	t.Run("sukses menghapus genre yang tidak dipakai film", func(t *testing.T) {
+		genres := &fakeGenreRepo{}
+		movies := &fakeGenreMoviesRepo{inUse: false}
+		s := NewGenreService(genres, movies)
+
+		if err := s.deleteIfUnused(context.Background(), id); err != nil {
+			t.Fatalf("tidak ingin error, dapat %v", err)
+		}
+		if !genres.deleted || genres.reverted {
+			t.Errorf("status tidak sesuai: deleted=%v reverted=%v", genres.deleted, genres.reverted)
+		}
+	})
+
+	t.Run("ditolak 409 GENRE_IN_USE dan dikembalikan jika masih dipakai film", func(t *testing.T) {
+		genres := &fakeGenreRepo{}
+		movies := &fakeGenreMoviesRepo{inUse: true}
+		s := NewGenreService(genres, movies)
+
+		err := s.deleteIfUnused(context.Background(), id)
+		var appErr *helper.AppError
+		if !errors.As(err, &appErr) || appErr.Status != fiber.StatusConflict || appErr.Code != helper.CodeGenreInUse {
+			t.Fatalf("ingin 409 %s, dapat %v", helper.CodeGenreInUse, err)
+		}
+		if genres.deleted || !genres.reverted {
+			t.Errorf("status tidak sesuai: deleted=%v reverted=%v", genres.deleted, genres.reverted)
+		}
+	})
+
+	t.Run("gagal memeriksa film mengembalikan penanda hapus", func(t *testing.T) {
+		genres := &fakeGenreRepo{}
+		movies := &fakeGenreMoviesRepo{existsErr: errors.New("timeout")}
+		s := NewGenreService(genres, movies)
+
+		if err := s.deleteIfUnused(context.Background(), id); err == nil {
+			t.Fatal("ingin error, dapat nil")
+		}
+		if genres.deleted || !genres.reverted {
+			t.Errorf("status tidak sesuai: deleted=%v reverted=%v", genres.deleted, genres.reverted)
+		}
+	})
+
+	t.Run("genre tidak ditemukan di BeginDelete tidak memanggil film maupun Delete", func(t *testing.T) {
+		genres := &fakeGenreRepo{beginErr: repository.ErrNotFound}
+		movies := &fakeGenreMoviesRepo{inUse: true}
+		s := NewGenreService(genres, movies)
+
+		if err := s.deleteIfUnused(context.Background(), id); !errors.Is(err, repository.ErrNotFound) {
+			t.Fatalf("ingin ErrNotFound, dapat %v", err)
+		}
+		if genres.deleted || genres.reverted {
+			t.Errorf("seharusnya tidak Delete maupun Revert saat BeginDelete gagal")
 		}
 	})
 }

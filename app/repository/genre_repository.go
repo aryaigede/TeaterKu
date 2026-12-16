@@ -28,6 +28,12 @@ type GenreRepository interface {
 	// Update mengubah nama genre. Mengembalikan ErrInvalidID, ErrNotFound, atau
 	// ErrDuplicate bila nama baru sudah dipakai genre lain.
 	Update(ctx context.Context, id, name string) (model.Genre, error)
+	// BeginDelete menandai genre sedang dalam proses hapus agar tidak dapat
+	// dipilih lagi oleh pembuatan atau pembaruan film baru selama pemeriksaan.
+	BeginDelete(ctx context.Context, id string) error
+	// RevertDelete membatalkan penanda hapus ketika genre ternyata masih dipakai
+	// film atau pemeriksaan gagal.
+	RevertDelete(ctx context.Context, id string) error
 	// Delete menghapus genre berdasarkan id. Mengembalikan ErrInvalidID atau
 	// ErrNotFound.
 	Delete(ctx context.Context, id string) error
@@ -35,9 +41,10 @@ type GenreRepository interface {
 
 // genreDocument adalah bentuk genre di koleksi genres.
 type genreDocument struct {
-	ID        bson.ObjectID `bson:"_id"`
-	Name      string        `bson:"name"`
-	CreatedAt time.Time     `bson:"created_at"`
+	ID         bson.ObjectID `bson:"_id"`
+	Name       string        `bson:"name"`
+	CreatedAt  time.Time     `bson:"created_at"`
+	DeletingAt *time.Time    `bson:"deleting_at,omitempty"`
 }
 
 func (d genreDocument) toModel() model.Genre {
@@ -88,20 +95,21 @@ func (r *genreRepository) FindByID(ctx context.Context, id string) (model.Genre,
 	}
 
 	var document genreDocument
-	if err := r.collection.FindOne(ctx, bson.D{{Key: "_id", Value: genreID}}).Decode(&document); err != nil {
+	filter := bson.D{{Key: "_id", Value: genreID}, {Key: "deleting_at", Value: nil}}
+	if err := r.collection.FindOne(ctx, filter).Decode(&document); err != nil {
 		return model.Genre{}, translateError("mencari genre", err)
 	}
 	return document.toModel(), nil
 }
 
-// FindAll mengambil seluruh genre berurutan berdasarkan nama dengan collation
-// yang sama seperti index uniknya. Hasil kosong dikembalikan sebagai slice
-// non-nil agar JSON tetap [].
+// FindAll mengambil seluruh genre aktif berurutan berdasarkan nama dengan
+// collation yang sama seperti index uniknya. Hasil kosong dikembalikan sebagai
+// slice non-nil agar JSON tetap [].
 func (r *genreRepository) FindAll(ctx context.Context) ([]model.Genre, error) {
 	opts := options.Find().
 		SetSort(bson.D{{Key: "name", Value: 1}}).
 		SetCollation(ignoreCase())
-	cursor, err := r.collection.Find(ctx, bson.D{}, opts)
+	cursor, err := r.collection.Find(ctx, bson.D{{Key: "deleting_at", Value: nil}}, opts)
 	if err != nil {
 		return nil, translateError("mengambil daftar genre", err)
 	}
@@ -145,7 +153,7 @@ func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Ge
 	var document genreDocument
 	err = r.collection.FindOneAndUpdate(
 		ctx,
-		bson.D{{Key: "_id", Value: genreID}},
+		bson.D{{Key: "_id", Value: genreID}, {Key: "deleting_at", Value: nil}},
 		bson.D{{Key: "$set", Value: bson.D{{Key: "name", Value: name}}}},
 		options.FindOneAndUpdate().SetReturnDocument(options.After),
 	).Decode(&document)
@@ -156,6 +164,43 @@ func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Ge
 		return model.Genre{}, translateError("mengubah genre", err)
 	}
 	return document.toModel(), nil
+}
+
+// BeginDelete mengunci satu genre untuk dihapus dengan mengisi deleting_at
+// secara atomik, sehingga FindByID langsung menganggapnya tidak tersedia.
+func (r *genreRepository) BeginDelete(ctx context.Context, id string) error {
+	genreID, err := parseID(id)
+	if err != nil {
+		return err
+	}
+
+	var document genreDocument
+	err = r.collection.FindOneAndUpdate(
+		ctx,
+		bson.D{{Key: "_id", Value: genreID}, {Key: "deleting_at", Value: nil}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "deleting_at", Value: now()}}}},
+	).Decode(&document)
+	if err != nil {
+		return translateError("memulai hapus genre", err)
+	}
+	return nil
+}
+
+// RevertDelete menghapus penanda deleting_at bila penghapusan dibatalkan.
+func (r *genreRepository) RevertDelete(ctx context.Context, id string) error {
+	genreID, err := parseID(id)
+	if err != nil {
+		return err
+	}
+
+	if _, err := r.collection.UpdateOne(
+		ctx,
+		bson.D{{Key: "_id", Value: genreID}},
+		bson.D{{Key: "$unset", Value: bson.D{{Key: "deleting_at", Value: ""}}}},
+	); err != nil {
+		return translateError("mengembalikan genre", err)
+	}
+	return nil
 }
 
 // Delete menghapus dokumen genre berdasarkan id.
