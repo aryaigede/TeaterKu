@@ -37,3 +37,21 @@ type PatchMovieRequest struct {
 	DurationMinutes *int    `json:"duration_minutes" validate:"omitnil,min=1,max=600"`
 	GenreID         *string `json:"genre_id" validate:"omitnil,notblank"`
 }
+
+// MovieFilter adalah syarat daftar film. Search, GenreID, dan Before yang kosong
+// berarti tidak dipakai. Before adalah id film terakhir di halaman sebelumnya.
+type MovieFilter struct {
+	Search  string
+	GenreID string
+	Before  string
+	Limit   int
+}
+
+// MovieChanges berisi field film yang akan diubah. Field nil dibiarkan.
+type MovieChanges struct {
+	Title           *string
+	Description     *string
+	PosterURL       *string
+	DurationMinutes *int
+	Genre           *GenreSummary
+}
