@@ -8,6 +8,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
+
+	"github.com/aryaigede/TeaterKu/app/model"
 )
 
 // GenreRepository adalah akses data genre.
@@ -16,6 +18,18 @@ type GenreRepository interface {
 	// EnsureExists menambah genre bila namanya belum ada. Hasilnya true hanya
 	// bila genre baru benar-benar dibuat.
 	EnsureExists(ctx context.Context, name string) (bool, error)
+	FindByID(ctx context.Context, id string) (model.Genre, error)
+}
+
+// genreDocument adalah bentuk genre di koleksi genres.
+type genreDocument struct {
+	ID        bson.ObjectID `bson:"_id"`
+	Name      string        `bson:"name"`
+	CreatedAt time.Time     `bson:"created_at"`
+}
+
+func (d genreDocument) toModel() model.Genre {
+	return model.Genre{ID: d.ID.Hex(), Name: d.Name, CreatedAt: d.CreatedAt}
 }
 
 type genreRepository struct {
@@ -24,17 +38,6 @@ type genreRepository struct {
 
 func NewGenreRepository(db *mongo.Database) GenreRepository {
 	return &genreRepository{collection: db.Collection("genres")}
-}
-
-// ignoreCase membuat "Aksi" dan "aksi" dianggap sama. Query yang mencari nama
-// harus memakai collation yang sama dengan index-nya.
-func ignoreCase() *options.Collation {
-	return &options.Collation{Locale: "en", Strength: 2}
-}
-
-// now mengikuti ketelitian MongoDB, yaitu UTC sampai milidetik.
-func now() time.Time {
-	return time.Now().UTC().Truncate(time.Millisecond)
 }
 
 func (r *genreRepository) EnsureIndexes(ctx context.Context) error {
@@ -64,4 +67,17 @@ func (r *genreRepository) EnsureExists(ctx context.Context, name string) (bool, 
 		return false, fmt.Errorf("menyimpan genre %q: %w", name, err)
 	}
 	return result.UpsertedCount == 1, nil
+}
+
+func (r *genreRepository) FindByID(ctx context.Context, id string) (model.Genre, error) {
+	genreID, err := parseID(id)
+	if err != nil {
+		return model.Genre{}, err
+	}
+
+	var document genreDocument
+	if err := r.collection.FindOne(ctx, bson.D{{Key: "_id", Value: genreID}}).Decode(&document); err != nil {
+		return model.Genre{}, translateError("mencari genre", err)
+	}
+	return document.toModel(), nil
 }
