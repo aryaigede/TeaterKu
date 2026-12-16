@@ -2,24 +2,52 @@
 package route
 
 import (
+	"time"
+
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 
 	"github.com/aryaigede/TeaterKu/app/service"
+	"github.com/aryaigede/TeaterKu/helper"
 )
 
-// Services berisi semua service yang dibutuhkan route.
+const (
+	loginRateLimitMax    = 5
+	loginRateLimitWindow = time.Minute
+)
+
+// Services berisi semua service dan dependensi keamanan yang dibutuhkan route.
 type Services struct {
-	Health *service.HealthService
-	Movie  *service.MovieService
-	Auth   *service.AuthService
-	User   *service.UserService
+	Health     *service.HealthService
+	Movie      *service.MovieService
+	Auth       *service.AuthService
+	User       *service.UserService
+	Tokens     *helper.JWTManager
+	Authorizer *helper.Authorizer
 }
 
 // Register memasang semua route di bawah /api/v1.
 func Register(app *fiber.App, services Services) {
 	api := app.Group("/api/v1")
 	api.Get("/health", services.Health.Check)
-	registerAuth(api, services.Auth)
-	registerUser(api, services.User)
-	registerMovie(api, services.Movie)
+	registerAuth(api, services.Auth, services.Tokens)
+	registerUser(api, services.User, services.Tokens, services.Authorizer)
+	registerMovie(api, services.Movie, services.Tokens, services.Authorizer)
+}
+
+func loginLimiter() fiber.Handler {
+	return limiter.New(limiter.Config{
+		Max:        loginRateLimitMax,
+		Expiration: loginRateLimitWindow,
+		KeyGenerator: func(c *fiber.Ctx) string {
+			return c.IP()
+		},
+		LimitReached: func(c *fiber.Ctx) error {
+			return helper.Fail(c, &helper.AppError{
+				Status:  fiber.StatusTooManyRequests,
+				Code:    helper.CodeTooManyRequests,
+				Message: "terlalu banyak percobaan login, coba lagi dalam 1 menit",
+			})
+		},
+	})
 }
