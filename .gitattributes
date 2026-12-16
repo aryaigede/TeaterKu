@@ -1,0 +1,4 @@
+# gofmt memakai LF, jadi file Go tidak diubah ke CRLF di Windows
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
