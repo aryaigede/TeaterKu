@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -23,12 +22,14 @@ type GenreRepository interface {
 	// FindAll mengembalikan seluruh genre yang diurutkan menurut nama tanpa
 	// membedakan huruf besar-kecil.
 	FindAll(ctx context.Context) ([]model.Genre, error)
-	// Create menambah genre baru. Implementasi MongoDB menyusul di T31b.
+	// Create menambah genre baru. Nama ganda (tidak peka huruf besar-kecil)
+	// mengembalikan ErrDuplicate.
 	Create(ctx context.Context, name string) (model.Genre, error)
-	// Update mengubah nama genre. Implementasi MongoDB menyusul di T31b.
+	// Update mengubah nama genre. Mengembalikan ErrInvalidID, ErrNotFound, atau
+	// ErrDuplicate bila nama baru sudah dipakai genre lain.
 	Update(ctx context.Context, id, name string) (model.Genre, error)
-	// Delete menghapus genre bila tidak lagi dipakai film. Implementasi
-	// MongoDB menyusul di T31b.
+	// Delete menghapus genre berdasarkan id. Mengembalikan ErrInvalidID atau
+	// ErrNotFound.
 	Delete(ctx context.Context, id string) error
 }
 
@@ -117,17 +118,59 @@ func (r *genreRepository) FindAll(ctx context.Context) ([]model.Genre, error) {
 	return genres, nil
 }
 
-// TODO(T31b): implementasikan Create genre dan terjemahkan duplicate key ke ErrDuplicate.
-func (r *genreRepository) Create(context.Context, string) (model.Genre, error) {
-	return model.Genre{}, errors.New("genre repository Create belum diimplementasikan (T31b)")
+// Create menyimpan genre baru ke koleksi genres. Index unik dengan collation
+// ignoreCase menolak nama ganda walaupun berbeda huruf besar-kecil.
+func (r *genreRepository) Create(ctx context.Context, name string) (model.Genre, error) {
+	document := genreDocument{
+		ID:        bson.NewObjectID(),
+		Name:      name,
+		CreatedAt: now(),
+	}
+	if _, err := r.collection.InsertOne(ctx, document); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return model.Genre{}, fmt.Errorf("menyimpan genre: %w", ErrDuplicate)
+		}
+		return model.Genre{}, translateError("menyimpan genre", err)
+	}
+	return document.toModel(), nil
 }
 
-// TODO(T31b): implementasikan Update genre dengan penyelarasan nama ke koleksi movies.
-func (r *genreRepository) Update(context.Context, string, string) (model.Genre, error) {
-	return model.Genre{}, errors.New("genre repository Update belum diimplementasikan (T31b)")
+// Update mengubah nama satu genre lalu mengembalikan dokumen terbarunya.
+func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Genre, error) {
+	genreID, err := parseID(id)
+	if err != nil {
+		return model.Genre{}, err
+	}
+
+	var document genreDocument
+	err = r.collection.FindOneAndUpdate(
+		ctx,
+		bson.D{{Key: "_id", Value: genreID}},
+		bson.D{{Key: "$set", Value: bson.D{{Key: "name", Value: name}}}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&document)
+	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return model.Genre{}, fmt.Errorf("mengubah genre: %w", ErrDuplicate)
+		}
+		return model.Genre{}, translateError("mengubah genre", err)
+	}
+	return document.toModel(), nil
 }
 
-// TODO(T31b): implementasikan Delete genre dengan pengecekan pemakaian di movies.
-func (r *genreRepository) Delete(context.Context, string) error {
-	return errors.New("genre repository Delete belum diimplementasikan (T31b)")
+// Delete menghapus dokumen genre berdasarkan id.
+func (r *genreRepository) Delete(ctx context.Context, id string) error {
+	genreID, err := parseID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.collection.DeleteOne(ctx, bson.D{{Key: "_id", Value: genreID}})
+	if err != nil {
+		return translateError("menghapus genre", err)
+	}
+	if result.DeletedCount == 0 {
+		return fmt.Errorf("menghapus genre: %w", ErrNotFound)
+	}
+	return nil
 }
