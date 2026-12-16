@@ -10,10 +10,12 @@ import (
 // Services berisi semua service yang dibutuhkan route.
 type Services struct {
 	Health *service.HealthService
+	Movie  *service.MovieService
 }
 
 // Register memasang semua route di bawah /api/v1.
 func Register(app *fiber.App, services Services) {
 	api := app.Group("/api/v1")
 	api.Get("/health", services.Health.Check)
+	registerMovie(api, services.Movie)
 }
