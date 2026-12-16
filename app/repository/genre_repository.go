@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -19,6 +20,16 @@ type GenreRepository interface {
 	// bila genre baru benar-benar dibuat.
 	EnsureExists(ctx context.Context, name string) (bool, error)
 	FindByID(ctx context.Context, id string) (model.Genre, error)
+	// FindAll mengembalikan seluruh genre yang diurutkan menurut nama tanpa
+	// membedakan huruf besar-kecil.
+	FindAll(ctx context.Context) ([]model.Genre, error)
+	// Create menambah genre baru. Implementasi MongoDB menyusul di T31b.
+	Create(ctx context.Context, name string) (model.Genre, error)
+	// Update mengubah nama genre. Implementasi MongoDB menyusul di T31b.
+	Update(ctx context.Context, id, name string) (model.Genre, error)
+	// Delete menghapus genre bila tidak lagi dipakai film. Implementasi
+	// MongoDB menyusul di T31b.
+	Delete(ctx context.Context, id string) error
 }
 
 // genreDocument adalah bentuk genre di koleksi genres.
@@ -80,4 +91,43 @@ func (r *genreRepository) FindByID(ctx context.Context, id string) (model.Genre,
 		return model.Genre{}, translateError("mencari genre", err)
 	}
 	return document.toModel(), nil
+}
+
+// FindAll mengambil seluruh genre berurutan berdasarkan nama dengan collation
+// yang sama seperti index uniknya. Hasil kosong dikembalikan sebagai slice
+// non-nil agar JSON tetap [].
+func (r *genreRepository) FindAll(ctx context.Context) ([]model.Genre, error) {
+	opts := options.Find().
+		SetSort(bson.D{{Key: "name", Value: 1}}).
+		SetCollation(ignoreCase())
+	cursor, err := r.collection.Find(ctx, bson.D{}, opts)
+	if err != nil {
+		return nil, translateError("mengambil daftar genre", err)
+	}
+
+	var documents []genreDocument
+	if err := cursor.All(ctx, &documents); err != nil {
+		return nil, translateError("membaca daftar genre", err)
+	}
+
+	genres := make([]model.Genre, 0, len(documents))
+	for _, document := range documents {
+		genres = append(genres, document.toModel())
+	}
+	return genres, nil
+}
+
+// TODO(T31b): implementasikan Create genre dan terjemahkan duplicate key ke ErrDuplicate.
+func (r *genreRepository) Create(context.Context, string) (model.Genre, error) {
+	return model.Genre{}, errors.New("genre repository Create belum diimplementasikan (T31b)")
+}
+
+// TODO(T31b): implementasikan Update genre dengan penyelarasan nama ke koleksi movies.
+func (r *genreRepository) Update(context.Context, string, string) (model.Genre, error) {
+	return model.Genre{}, errors.New("genre repository Update belum diimplementasikan (T31b)")
+}
+
+// TODO(T31b): implementasikan Delete genre dengan pengecekan pemakaian di movies.
+func (r *genreRepository) Delete(context.Context, string) error {
+	return errors.New("genre repository Delete belum diimplementasikan (T31b)")
 }
