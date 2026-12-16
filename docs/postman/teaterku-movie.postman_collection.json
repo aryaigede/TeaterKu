@@ -1,0 +1,957 @@
+{
+  "info": {
+    "_postman_id": "dc46bb32-d4c3-4d22-b4a4-1b8181ccfcb9",
+    "name": "TeaterKu - Movie",
+    "description": "Uji fitur film TeaterKu dari awal sampai akhir (tugas T21). Acuan status: RANCANGAN.md bagian 8.\n\n**Cara memakai**\n1. Jalankan MongoDB, lalu `go run . -role=seed` dan `go run .`.\n2. Import koleksi ini beserta `teaterku-local.postman_environment.json`, lalu pilih environment **TeaterKu Local** di kanan atas Postman.\n3. Isi `genreId` di environment dengan `_id` salah satu dokumen koleksi `genres` (24 karakter hex).\n4. Jalankan seluruh koleksi lewat Collection Runner, berurutan dari 01. Urutannya penting: 19–21 memakai film yang dihapus di 07, sedangkan folder C dan D memakai film dari 13 dan 14.\n\nVariabel lain diisi otomatis oleh script. Jangan menambahkannya ke environment, karena nilai environment menutupi nilai dari script.\nSetiap request juga diperiksa oleh test tingkat koleksi: tidak boleh ada respons 500.\nEndpoint film belum dijaga login (T30b), jadi tidak ada token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "A. Jalur sukses (01-08)",
+      "item": [
+        {
+          "name": "01 Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health",
+            "description": "Memeriksa server dan MongoDB. Jika database mati, harus 503. Juga memastikan variabel genreId sudah diisi."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"variabel genreId sudah diisi (24 karakter)\", () =>",
+                  "  pm.expect(pm.variables.get(\"genreId\") || \"\").to.have.lengthOf(24));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Create movie",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 120,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"ada header Location\", () => pm.response.to.have.header(\"Location\"));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"success true\", () => pm.expect(body.success).to.eql(true));",
+                  "// simpan id film baru untuk request berikutnya",
+                  "let id = body.data && body.data.id;",
+                  "if (!id) {",
+                  "  const loc = pm.response.headers.get(\"Location\") || \"\";",
+                  "  id = loc.split(\"/\").pop();",
+                  "}",
+                  "pm.collectionVariables.set(\"movieId\", id);",
+                  "pm.test(\"Location menunjuk film baru\", () =>",
+                  "  pm.expect(pm.response.headers.get(\"Location\")).to.include(id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 List movies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"data berupa array\", () => pm.expect(b.data).to.be.an(\"array\"));",
+                  "pm.test(\"ada meta pagination\", () => {",
+                  "  pm.expect(b.meta).to.have.property(\"limit\");",
+                  "  pm.expect(b.meta).to.have.property(\"has_more\");",
+                  "});",
+                  "pm.test(\"film yang baru dibuat ada di daftar\", () =>",
+                  "  pm.expect(b.data.map(m => m.id)).to.include(pm.collectionVariables.get(\"movieId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Get movie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"id sesuai\", () =>",
+                  "  pm.expect(pm.response.json().data.id).to.eql(pm.collectionVariables.get(\"movieId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Replace movie (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21 (PUT)\",\n  \"description\": \"Diganti seluruhnya\",\n  \"poster_url\": \"https://example.com/poster2.jpg\",\n  \"duration_minutes\": 95,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"judul berubah\", () => pm.expect(d.title).to.eql(\"Film Uji T21 (PUT)\"));",
+                  "pm.test(\"durasi berubah\", () => pm.expect(d.duration_minutes).to.eql(95));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 Patch movie",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"title\": \"Film Uji T21 (PATCH)\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test(\"judul berubah\", () => pm.expect(d.title).to.eql(\"Film Uji T21 (PATCH)\"));",
+                  "pm.test(\"durasi tidak ikut berubah\", () => pm.expect(d.duration_minutes).to.eql(95));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 Delete movie",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"body kosong\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 Get deleted movie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"film terhapus → 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"kode NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "B. Kasus gagal (09-23)",
+      "item": [
+        {
+          "name": "09 Judul kosong",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 120,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"kode VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"fields.title ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.title).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 Durasi 0",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 0,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"fields.duration_minutes ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.duration_minutes).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 Durasi 601",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 601,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"fields.duration_minutes ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.duration_minutes).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 Judul 201 karakter",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{title201}}\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 120,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"title200\", \"a\".repeat(200));",
+                  "pm.collectionVariables.set(\"title201\", \"a\".repeat(201));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"fields.title ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.title).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 Batas atas valid",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{title200}}\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 600,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"title200\", \"a\".repeat(200));",
+                  "pm.collectionVariables.set(\"title201\", \"a\".repeat(201));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"judul 200 karakter dan durasi 600 diterima → 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"olderMovieId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14 Durasi 1 valid",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 1,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"durasi 1 diterima → 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"newerMovieId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15 Genre tidak ada",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 120,\n  \"genre_id\": \"000000000000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"kode NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16 Id salah format",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies/abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17 JSON rusak",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18 Tanpa Content-Type",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "description": "Body dikirim sebagai text/plain, bukan application/json.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21\",\n  \"description\": \"Film untuk pengujian T21\",\n  \"poster_url\": \"https://example.com/poster.jpg\",\n  \"duration_minutes\": 120,\n  \"genre_id\": \"000000000000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 415\", () => pm.response.to.have.status(415));",
+                  "pm.test(\"kode UNSUPPORTED_MEDIA_TYPE\", () => pm.expect(pm.response.json().code).to.eql(\"UNSUPPORTED_MEDIA_TYPE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19 PUT film terhapus",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Film Uji T21 (PUT)\",\n  \"description\": \"Diganti seluruhnya\",\n  \"poster_url\": \"https://example.com/poster2.jpg\",\n  \"duration_minutes\": 95,\n  \"genre_id\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20 PATCH film terhapus",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"title\": \"Tidak boleh berhasil\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "21 DELETE film terhapus",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "22 Cari tanda kurung",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?search=(",
+            "description": "Membuktikan kata kunci pencarian lewat regexp.QuoteMeta."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200, bukan 500\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"data berupa array\", () => pm.expect(pm.response.json().data).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "23 URL tidak dikenal",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/xyz"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"respons berbentuk JSON\", () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "C. PATCH kosong, limit, pagination, dan filter (24-33)",
+      "item": [
+        {
+          "name": "24 PATCH kosong",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{newerMovieId}}",
+            "description": "Film masih ada, jadi 400 berasal dari isi request yang kosong.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "25 Limit bukan angka",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "26 Limit 0",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"kode VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"fields.limit ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.limit).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "27 Limit 101",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=101"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"kode VALIDATION_ERROR\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"fields.limit ada pesannya\", () =>\n  pm.expect(pm.response.json().fields.limit).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "28 Halaman pertama",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=1",
+            "description": "Film dari request 13 dan 14 adalah dua film terbaru."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"hanya berisi film terbaru (14)\", () =>\n  pm.expect(b.data.map(m => m.id)).to.eql([pm.collectionVariables.get(\"newerMovieId\")]));",
+                  "pm.test(\"masih ada halaman berikutnya\", () => pm.expect(b.meta.has_more).to.eql(true));",
+                  "pm.test(\"next_before adalah id film terakhir di halaman ini\", () =>\n  pm.expect(b.meta.next_before).to.eql(pm.collectionVariables.get(\"newerMovieId\")));",
+                  "pm.collectionVariables.set(\"nextBefore\", b.meta.next_before || \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "29 Halaman kedua",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?limit=1&before={{nextBefore}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().data.map(m => m.id);",
+                  "pm.test(\"berisi film sebelumnya (13), tidak mengulang film 14\", () =>\n  pm.expect(ids).to.eql([pm.collectionVariables.get(\"olderMovieId\")]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "30 Before salah format",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?before=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "31 Filter genre",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?genre_id={{genreId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const movies = pm.response.json().data;",
+                  "pm.test(\"film 13 dan 14 ada di daftar\", () =>\n  pm.expect(movies.map(m => m.id)).to.include.members([\n    pm.collectionVariables.get(\"olderMovieId\"), pm.collectionVariables.get(\"newerMovieId\")]));",
+                  "pm.test(\"semua film bergenre itu\", () =>\n  movies.forEach(m => pm.expect(m.genre.id).to.eql(pm.variables.get(\"genreId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "32 Filter genre tanpa film",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?genre_id=000000000000000000000000",
+            "description": "Membuktikan filter benar-benar dipakai: tanpa filter, film 13 dan 14 akan muncul."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"data array kosong, bukan null\", () => pm.expect(pm.response.json().data).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "33 Filter genre salah format",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/movies?genre_id=abc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"kode BAD_REQUEST\", () => pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "D. Hapus film uji (34-35)",
+      "item": [
+        {
+          "name": "34 Hapus film 13",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{olderMovieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "35 Hapus film 14",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{newerMovieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"bukan 500 (tidak ada error server)\", () => pm.expect(pm.response.code).to.be.below(500));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "movieId",
+      "value": ""
+    },
+    {
+      "key": "title200",
+      "value": ""
+    },
+    {
+      "key": "title201",
+      "value": ""
+    },
+    {
+      "key": "olderMovieId",
+      "value": ""
+    },
+    {
+      "key": "newerMovieId",
+      "value": ""
+    },
+    {
+      "key": "nextBefore",
+      "value": ""
+    }
+  ]
+}
