@@ -18,6 +18,7 @@ import (
 	"github.com/aryaigede/TeaterKu/app/service"
 	"github.com/aryaigede/TeaterKu/config"
 	"github.com/aryaigede/TeaterKu/database"
+	"github.com/aryaigede/TeaterKu/helper"
 	"github.com/aryaigede/TeaterKu/route"
 )
 
@@ -93,12 +94,35 @@ func run(role string) error {
 		return seed(ctx, seedStores{genres: genres, roles: roles, users: users}, env.SeedAdmin, logger)
 	}
 
+	jwtManager, err := helper.NewJWTManager(env.JWTSecret, env.JWTIssuer, env.JWTAccessTTL)
+	if err != nil {
+		return fmt.Errorf("inisialisasi JWT: %w", err)
+	}
+
+	roleList, err := roles.FindAll(ctx)
+	if err != nil {
+		return fmt.Errorf("memuat daftar role: %w", err)
+	}
+	rolePerms := make(map[string][]string, len(roleList))
+	for _, r := range roleList {
+		rolePerms[r.ID] = r.Permissions
+	}
+	authorizer := helper.NewAuthorizer(rolePerms)
+
+	authCfg := service.AuthConfig{
+		JWTManager: jwtManager,
+		AccessTTL:  env.JWTAccessTTL,
+		RefreshTTL: env.JWTRefreshTTL,
+	}
+
 	app := config.NewApp(env, logger)
 	route.Register(app, route.Services{
-		Health: service.NewHealthService(db),
-		Movie:  service.NewMovieService(movies, genres),
-		Auth:   service.NewAuthService(),
-		User:   service.NewUserService(),
+		Health:     service.NewHealthService(db),
+		Movie:      service.NewMovieService(movies, genres),
+		Auth:       service.NewAuthService(users, tokens, roles, authCfg),
+		User:       service.NewUserService(users, roles),
+		Tokens:     jwtManager,
+		Authorizer: authorizer,
 	})
 	return serve(ctx, stop, app, env.AppPort, logger)
 }
