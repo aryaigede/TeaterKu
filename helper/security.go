@@ -4,9 +4,11 @@ import "golang.org/x/crypto/bcrypt"
 
 // HashPassword mengubah password menjadi hash bcrypt yang aman disimpan.
 //
-// bcrypt hanya membaca 72 byte pertama dan menolak password yang lebih panjang
-// (bcrypt.ErrPasswordTooLong). Batas itu harus sudah dijaga validasi request,
-// misalnya validate:"min=8,max=72", supaya client mendapat 422, bukan 500.
+// bcrypt menolak password yang lebih panjang dari 72 byte
+// (bcrypt.ErrPasswordTooLong). Batas itu harus diperiksa sebelum fungsi ini
+// dipanggil, dengan len(password) > 72, supaya client mendapat 422, bukan 500.
+// Tag validate:"max=72" tidak cukup karena menghitung karakter, bukan byte:
+// 40 huruf "é" lolos max=72, padahal ukurannya 80 byte.
 func HashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

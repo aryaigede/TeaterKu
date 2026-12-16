@@ -1,6 +1,9 @@
 package helper
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestHashDanCheckPassword(t *testing.T) {
 	hash, err := HashPassword("rahasia123")
@@ -32,12 +35,22 @@ func TestHashDanCheckPassword(t *testing.T) {
 	}
 }
 
-func TestHashPasswordMenolakPasswordTerlaluPanjang(t *testing.T) {
-	panjang := make([]byte, 73) // bcrypt hanya menerima sampai 72 byte
-	for i := range panjang {
-		panjang[i] = 'a'
+func TestHashPasswordDibatasiByteBukanKarakter(t *testing.T) {
+	tests := []struct {
+		name     string
+		password string
+		wantErr  bool
+	}{
+		{"72 byte", strings.Repeat("a", 72), false},
+		{"73 byte", strings.Repeat("a", 73), true},
+		{"36 karakter, 72 byte", strings.Repeat("é", 36), false},
+		{"40 karakter, 80 byte", strings.Repeat("é", 40), true},
 	}
-	if _, err := HashPassword(string(panjang)); err == nil {
-		t.Fatal("password 73 byte seharusnya ditolak")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := HashPassword(tt.password); (err != nil) != tt.wantErr {
+				t.Errorf("error = %v, ingin error %v", err, tt.wantErr)
+			}
+		})
 	}
 }
