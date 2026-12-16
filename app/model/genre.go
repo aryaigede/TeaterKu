@@ -15,3 +15,8 @@ type GenreSummary struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
+
+// GenreRequest adalah isi POST /genres dan PUT /genres/:id.
+type GenreRequest struct {
+	Name string `json:"name" validate:"notblank,max=100"`
+}
