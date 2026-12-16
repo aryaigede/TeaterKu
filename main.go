@@ -74,6 +74,10 @@ func run(role string) error {
 	if err := genres.EnsureIndexes(ctx); err != nil {
 		return err
 	}
+	movies := repository.NewMovieRepository(db.DB)
+	if err := movies.EnsureIndexes(ctx); err != nil {
+		return err
+	}
 
 	if role == roleSeed {
 		return seed(ctx, genres, logger)
@@ -82,6 +86,7 @@ func run(role string) error {
 	app := config.NewApp(env, logger)
 	route.Register(app, route.Services{
 		Health: service.NewHealthService(db),
+		Movie:  service.NewMovieService(movies, genres),
 	})
 	return serve(ctx, stop, app, env.AppPort, logger)
 }
