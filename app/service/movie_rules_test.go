@@ -24,6 +24,7 @@ func TestParseMovieLimit(t *testing.T) {
 		{"nol", "0", 0, 422},
 		{"di atas batas", "101", 0, 422},
 		{"negatif", "-1", 0, 422},
+		{"angka terlalu besar", "99999999999999999999", 0, 422},
 		{"bukan angka", "abc", 0, 400},
 	}
 	for _, tt := range tests {
