@@ -20,10 +20,11 @@ func TestSkeletonRoutes(t *testing.T) {
 	})
 	// Service lain tidak dipakai di sini, jadi dibiarkan nil.
 	Register(app, Services{
-		Auth:     service.NewAuthService(),
-		User:     service.NewUserService(),
-		Studio:   service.NewStudioService(),
-		Showtime: service.NewShowtimeService(),
+		Auth:        service.NewAuthService(),
+		User:        service.NewUserService(),
+		Studio:      service.NewStudioService(),
+		Showtime:    service.NewShowtimeService(),
+		Reservation: service.NewReservationService(),
 	})
 
 	tests := []struct{ method, path string }{
@@ -40,6 +41,12 @@ func TestSkeletonRoutes(t *testing.T) {
 		{"POST", "/api/v1/showtimes"},
 		{"PATCH", "/api/v1/showtimes/64b7f0c2a1b2c3d4e5f60718"},
 		{"DELETE", "/api/v1/showtimes/64b7f0c2a1b2c3d4e5f60718"},
+		{"GET", "/api/v1/showtimes/64b7f0c2a1b2c3d4e5f60718/seats"},
+		{"GET", "/api/v1/reservations"},
+		{"POST", "/api/v1/reservations"},
+		{"GET", "/api/v1/reservations/mine"},
+		{"GET", "/api/v1/reservations/64b7f0c2a1b2c3d4e5f60718"},
+		{"PATCH", "/api/v1/reservations/64b7f0c2a1b2c3d4e5f60718"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
@@ -56,5 +63,29 @@ func TestSkeletonRoutes(t *testing.T) {
 				t.Errorf("dapat %d %s, ingin 501 %s", res.StatusCode, body, helper.CodeNotImplemented)
 			}
 		})
+	}
+}
+
+// TestMineSebelumDetail memeriksa urutan pendaftaran langsung, karena selama
+// masih kerangka kedua route menjawab 501 dan urutan yang salah tidak terlihat
+// dari responsnya.
+func TestMineSebelumDetail(t *testing.T) {
+	app := fiber.New()
+	Register(app, Services{Reservation: service.NewReservationService()})
+
+	mine, detail := -1, -1
+	for i, r := range app.GetRoutes() {
+		if r.Method != fiber.MethodGet {
+			continue
+		}
+		switch r.Path {
+		case "/api/v1/reservations/mine":
+			mine = i
+		case "/api/v1/reservations/:id":
+			detail = i
+		}
+	}
+	if mine == -1 || detail == -1 || mine > detail {
+		t.Errorf("posisi /mine = %d dan /:id = %d, /mine harus terdaftar lebih dulu", mine, detail)
 	}
 }

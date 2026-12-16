@@ -9,13 +9,14 @@ import (
 
 // Services berisi semua service yang dibutuhkan route.
 type Services struct {
-	Health   *service.HealthService
-	Movie    *service.MovieService
-	Genre    *service.GenreService
-	Auth     *service.AuthService
-	User     *service.UserService
-	Studio   *service.StudioService
-	Showtime *service.ShowtimeService
+	Health      *service.HealthService
+	Movie       *service.MovieService
+	Genre       *service.GenreService
+	Auth        *service.AuthService
+	User        *service.UserService
+	Studio      *service.StudioService
+	Showtime    *service.ShowtimeService
+	Reservation *service.ReservationService
 }
 
 // Register memasang semua route di bawah /api/v1.
@@ -28,4 +29,5 @@ func Register(app *fiber.App, services Services) {
 	registerMovie(api, services.Movie)
 	registerStudio(api, services.Studio)
 	registerShowtime(api, services.Showtime)
+	registerReservation(api, services.Reservation)
 }
