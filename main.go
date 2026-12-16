@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"github.com/aryaigede/TeaterKu/app/repository"
 	"github.com/aryaigede/TeaterKu/app/service"
 	"github.com/aryaigede/TeaterKu/config"
 	"github.com/aryaigede/TeaterKu/database"
@@ -45,9 +45,6 @@ func run(role string) error {
 	if role != roleAPI && role != roleSeed {
 		return fmt.Errorf("role %q tidak dikenal, pilih api atau seed", role)
 	}
-	if role == roleSeed {
-		return errors.New("role seed belum tersedia")
-	}
 
 	env, err := config.LoadEnv()
 	if err != nil {
@@ -72,6 +69,15 @@ func run(role string) error {
 			logger.Error("menutup koneksi MongoDB", "error", err)
 		}
 	}()
+
+	genres := repository.NewGenreRepository(db.DB)
+	if err := genres.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+
+	if role == roleSeed {
+		return seed(ctx, genres, logger)
+	}
 
 	app := config.NewApp(env, logger)
 	route.Register(app, route.Services{
