@@ -87,6 +87,7 @@ func run(role string) error {
 	route.Register(app, route.Services{
 		Health: service.NewHealthService(db),
 		Movie:  service.NewMovieService(movies, genres),
+		Genre:  service.NewGenreService(genres),
 		Auth:   service.NewAuthService(),
 		User:   service.NewUserService(),
 	})
