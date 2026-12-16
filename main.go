@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -15,15 +14,22 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"github.com/aryaigede/TeaterKu/app/repository"
 	"github.com/aryaigede/TeaterKu/app/service"
 	"github.com/aryaigede/TeaterKu/config"
+	"github.com/aryaigede/TeaterKu/database"
 	"github.com/aryaigede/TeaterKu/route"
 )
 
 const shutdownTimeout = 10 * time.Second
 
+const (
+	roleAPI  = "api"
+	roleSeed = "seed"
+)
+
 func main() {
-	role := flag.String("role", "api", "peran proses: api atau seed")
+	role := flag.String("role", roleAPI, "peran proses: api atau seed")
 	flag.Parse()
 
 	// os.Exit hanya dipanggil di sini supaya semua defer di run sempat berjalan.
@@ -33,19 +39,13 @@ func main() {
 	}
 }
 
+// run menyiapkan konfigurasi, log, dan database, lalu menjalankan peran yang
+// dipilih. Kalau database mati, aplikasi berhenti di sini.
 func run(role string) error {
-	switch role {
-	case "api":
-		return serve()
-	case "seed":
-		return errors.New("role seed belum tersedia")
-	default:
+	if role != roleAPI && role != roleSeed {
 		return fmt.Errorf("role %q tidak dikenal, pilih api atau seed", role)
 	}
-}
 
-// serve menyalakan server dan menunggu sampai diminta berhenti.
-func serve() error {
 	env, err := config.LoadEnv()
 	if err != nil {
 		return fmt.Errorf("konfigurasi: %w", err)
@@ -54,20 +54,47 @@ func serve() error {
 	logger, logFile := config.NewLogger(env.LogLevel)
 	defer logFile.Close()
 
-	app := config.NewApp(env, logger)
-	route.Register(app, route.Services{
-		Health: service.NewHealthService(),
-	})
-	app.Hooks().OnListen(func(fiber.ListenData) error {
-		logger.Info("server berjalan", "port", env.AppPort)
-		return nil
-	})
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	db, err := database.Connect(ctx, env.MongoURI, env.MongoDatabase, env.MongoMaxPool)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// ctx sudah dibatalkan saat aplikasi berhenti, jadi pakai context baru.
+		closeCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := db.Close(closeCtx); err != nil {
+			logger.Error("menutup koneksi MongoDB", "error", err)
+		}
+	}()
+
+	genres := repository.NewGenreRepository(db.DB)
+	if err := genres.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+
+	if role == roleSeed {
+		return seed(ctx, genres, logger)
+	}
+
+	app := config.NewApp(env, logger)
+	route.Register(app, route.Services{
+		Health: service.NewHealthService(db),
+	})
+	return serve(ctx, stop, app, env.AppPort, logger)
+}
+
+// serve menyalakan server dan menunggu sampai diminta berhenti.
+func serve(ctx context.Context, stop context.CancelFunc, app *fiber.App, port int, logger *slog.Logger) error {
+	app.Hooks().OnListen(func(fiber.ListenData) error {
+		logger.Info("server berjalan", "port", port)
+		return nil
+	})
+
 	listenErr := make(chan error, 1)
-	go func() { listenErr <- app.Listen(fmt.Sprintf(":%d", env.AppPort)) }()
+	go func() { listenErr <- app.Listen(fmt.Sprintf(":%d", port)) }()
 
 	select {
 	case err := <-listenErr:

@@ -14,6 +14,7 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("APP_PORT", "3000")
 	t.Setenv("APP_TIMEZONE", "Asia/Jakarta")
 	t.Setenv("LOG_LEVEL", "info")
+	t.Setenv("MONGO_MAX_POOL", "20")
 	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
 	t.Setenv("ALLOWED_ORIGINS", "http://localhost:5173")
 }
@@ -44,6 +45,9 @@ func TestLoadEnvDitolak(t *testing.T) {
 		{"port terlalu besar", "APP_PORT", "65536"},
 		{"zona waktu salah", "APP_TIMEZONE", "Asia/Bandung"},
 		{"level log salah", "LOG_LEVEL", "berisik"},
+		{"pool nol", "MONGO_MAX_POOL", "0"},
+		{"pool negatif", "MONGO_MAX_POOL", "-1"},
+		{"pool terlalu besar", "MONGO_MAX_POOL", "65536"},
 		{"secret kosong", "JWT_SECRET", ""},
 		{"secret 31 karakter", "JWT_SECRET", strings.Repeat("x", 31)},
 		{"origin tanpa skema", "ALLOWED_ORIGINS", "localhost:5173"},

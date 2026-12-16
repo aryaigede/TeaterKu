@@ -22,6 +22,9 @@ type Env struct {
 	AppPort        int
 	Location       *time.Location
 	LogLevel       slog.Level
+	MongoURI       string
+	MongoDatabase  string
+	MongoMaxPool   uint64
 	JWTSecret      string
 	AllowedOrigins []string
 }
@@ -51,6 +54,14 @@ func LoadEnv() (Env, error) {
 
 	if err = env.LogLevel.UnmarshalText([]byte(getEnv("LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, errors.New("LOG_LEVEL harus debug, info, warn, atau error"))
+	}
+
+	env.MongoURI = getEnv("MONGO_URI", "mongodb://localhost:27017")
+	env.MongoDatabase = getEnv("MONGO_DATABASE", "teaterku")
+	// Nol ditolak karena oleh driver dianggap "tanpa batas".
+	env.MongoMaxPool, err = strconv.ParseUint(getEnv("MONGO_MAX_POOL", "20"), 10, 16)
+	if err != nil || env.MongoMaxPool < 1 {
+		problems = append(problems, errors.New("MONGO_MAX_POOL harus angka 1 sampai 65535"))
 	}
 
 	env.JWTSecret = getEnv("JWT_SECRET", "")
