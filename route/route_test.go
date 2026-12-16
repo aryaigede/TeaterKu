@@ -12,14 +12,19 @@ import (
 	"github.com/aryaigede/TeaterKu/helper"
 )
 
-// TestSkeletonRoutes memastikan route kerangka auth dan user sudah terdaftar
-// dan menjawab 501, bukan 404 (URL tidak ada) atau 405 (method salah).
+// TestSkeletonRoutes memastikan route kerangka sudah terdaftar dan
+// menjawab 501, bukan 404 (URL tidak ada) atau 405 (method salah).
 func TestSkeletonRoutes(t *testing.T) {
 	app := fiber.New(fiber.Config{
 		ErrorHandler: func(c *fiber.Ctx, err error) error { return helper.Fail(c, helper.ToAppError(err)) },
 	})
-	// Health dan Movie tidak dipakai di sini, jadi dibiarkan nil.
-	Register(app, Services{Auth: service.NewAuthService(), User: service.NewUserService()})
+	// Service lain tidak dipakai di sini, jadi dibiarkan nil.
+	Register(app, Services{
+		Auth:     service.NewAuthService(),
+		User:     service.NewUserService(),
+		Studio:   service.NewStudioService(),
+		Showtime: service.NewShowtimeService(),
+	})
 
 	tests := []struct{ method, path string }{
 		{"POST", "/api/v1/auth/register"},
@@ -29,6 +34,12 @@ func TestSkeletonRoutes(t *testing.T) {
 		{"GET", "/api/v1/auth/me"},
 		{"GET", "/api/v1/users"},
 		{"PATCH", "/api/v1/users/64b7f0c2a1b2c3d4e5f60718/role"},
+		{"GET", "/api/v1/studios"},
+		{"POST", "/api/v1/studios"},
+		{"GET", "/api/v1/showtimes"},
+		{"POST", "/api/v1/showtimes"},
+		{"PATCH", "/api/v1/showtimes/64b7f0c2a1b2c3d4e5f60718"},
+		{"DELETE", "/api/v1/showtimes/64b7f0c2a1b2c3d4e5f60718"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
