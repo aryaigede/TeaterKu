@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,5 +120,40 @@ func TestRequirePermission(t *testing.T) {
 				t.Errorf("status = %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPenyebabTokenDitolakHanyaUntukLog(t *testing.T) {
+	tokens, err := helper.NewJWTManager(testSecret, "teaterku", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged error
+	app := fiber.New(fiber.Config{
+		ErrorHandler: func(c *fiber.Ctx, err error) error {
+			appErr := helper.ToAppError(err)
+			logged = appErr.Err
+			return helper.Fail(c, appErr)
+		},
+	})
+	app.Get("/me", RequireAuth(tokens), func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+
+	req := httptest.NewRequest(http.MethodGet, "/me", nil)
+	req.Header.Set("Authorization", "Bearer sampah")
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !errors.Is(logged, helper.ErrInvalidToken) {
+		t.Errorf("penyebab harus tersedia untuk log, dapat %v", logged)
+	}
+	if strings.Contains(string(body), "malformed") || strings.Contains(string(body), "segments") {
+		t.Errorf("penyebab bocor ke client: %s", body)
 	}
 }

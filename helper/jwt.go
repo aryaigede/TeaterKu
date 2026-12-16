@@ -10,7 +10,7 @@ import (
 
 // ErrInvalidToken dikembalikan untuk semua token yang ditolak: rusak, diubah,
 // kedaluwarsa, salah penerbit, atau ditandatangani secret lain. Penyebab
-// rincinya sengaja tidak dibedakan agar client tidak mendapat petunjuk tambahan.
+// rincinya ikut dibungkus untuk log, tetapi tidak boleh dikirim ke client.
 var ErrInvalidToken = errors.New("token tidak valid")
 
 // accessClaims adalah isi access token. UserID disimpan di klaim standar
@@ -82,11 +82,14 @@ func (m *JWTManager) ParseAccessToken(token string) (AuthUser, error) {
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(m.now),
 	)
-	if err != nil || !parsed.Valid {
+	if err != nil {
+		return AuthUser{}, fmt.Errorf("%w: %w", ErrInvalidToken, err)
+	}
+	if !parsed.Valid {
 		return AuthUser{}, ErrInvalidToken
 	}
 	if claims.Subject == "" || claims.Role == "" {
-		return AuthUser{}, ErrInvalidToken
+		return AuthUser{}, fmt.Errorf("%w: sub atau role kosong", ErrInvalidToken)
 	}
 	return AuthUser{UserID: claims.Subject, Role: claims.Role}, nil
 }

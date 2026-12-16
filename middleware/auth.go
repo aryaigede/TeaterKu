@@ -19,7 +19,9 @@ func RequireAuth(tokens *helper.JWTManager) fiber.Handler {
 
 		user, err := tokens.ParseAccessToken(token)
 		if err != nil {
-			return helper.Unauthorized("access token tidak valid atau sudah kedaluwarsa")
+			appErr := helper.Unauthorized("access token tidak valid atau sudah kedaluwarsa")
+			appErr.Err = err // penyebabnya hanya untuk log
+			return appErr
 		}
 
 		helper.SetAuthUser(c, user)
