@@ -20,8 +20,8 @@ Pembayaran online, upload poster, dan frontend berada di luar cakupan.
 | Kelola film: tambah, lihat, ubah, hapus | Admin (lihat: publik) | Belum  |
 | Genre                                   | Admin (lihat: publik) | Belum  |
 | Register, login, refresh token, logout  | Semua                 | Kerangka |
-| Studio dan denah kursi                  | Admin                 | Belum  |
-| Jadwal tayang                           | Admin (lihat: publik) | Belum  |
+| Studio dan denah kursi                  | Admin                 | Kerangka |
+| Jadwal tayang                           | Admin (lihat: publik) | Kerangka |
 | Pesan, lihat, dan batalkan reservasi    | User                  | Belum  |
 | Laporan okupansi dan pendapatan         | Admin                 | Belum  |
 
