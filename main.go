@@ -79,8 +79,18 @@ func run(role string) error {
 		return err
 	}
 
+	users := repository.NewUserRepository(db.DB)
+	if err := users.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+	tokens := repository.NewTokenRepository(db.DB)
+	if err := tokens.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+	roles := repository.NewRoleRepository(db.DB)
+
 	if role == roleSeed {
-		return seed(ctx, genres, logger)
+		return seed(ctx, seedStores{genres: genres, roles: roles, users: users}, env.SeedAdmin, logger)
 	}
 
 	app := config.NewApp(env, logger)
