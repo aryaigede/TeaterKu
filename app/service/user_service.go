@@ -7,7 +7,7 @@ import (
 )
 
 // UserService menerima request pengelolaan pengguna oleh admin. Saat ini masih
-// kerangka: setiap handler menjawab 501 sampai T30b mengisinya.
+// kerangka: setiap method menjawab 501 sampai T30b mengisinya.
 type UserService struct{}
 
 func NewUserService() *UserService { return &UserService{} }

@@ -7,7 +7,7 @@ import (
 )
 
 // AuthService menerima request register, login, dan sesi. Saat ini masih
-// kerangka: setiap handler menjawab 501 sampai T30b mengisinya.
+// kerangka: setiap method menjawab 501 sampai T30b mengisinya.
 type AuthService struct{}
 
 func NewAuthService() *AuthService { return &AuthService{} }
