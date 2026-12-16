@@ -37,11 +37,17 @@ func NoContent(c *fiber.Ctx) error {
 // Fail menulis respons gagal. Hanya dipanggil oleh newErrorResponder; service
 // cukup mengembalikan error. appErr.Err sengaja tidak ikut dikirim.
 func Fail(c *fiber.Ctx, appErr *AppError) error {
-	requestID, _ := c.Locals(requestIDKey).(string)
 	return c.Status(appErr.Status).JSON(model.ErrorResponse{
 		Code:      appErr.Code,
 		Message:   appErr.Message,
 		Fields:    appErr.Fields,
-		RequestID: requestID,
+		RequestID: RequestID(c),
 	})
+}
+
+// RequestID mengembalikan id request, atau teks kosong bila request ditolak
+// sebelum middleware berjalan.
+func RequestID(c *fiber.Ctx) string {
+	id, _ := c.Locals(requestIDKey).(string)
+	return id
 }
