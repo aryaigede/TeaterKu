@@ -170,6 +170,155 @@
       ]
     },
     {
+      "name": "Reservasi (T33a)",
+      "item": [
+        {
+          "name": "K08 Denah kursi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/showtimes/000000000000000000000000/seats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 501, route sudah terdaftar\", () => pm.response.to.have.status(501));",
+                  "pm.test(\"kode NOT_IMPLEMENTED\", () =>",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NOT_IMPLEMENTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "K09 Pesan kursi",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"showtime_id\": \"000000000000000000000000\",\n  \"seats\": [\"A5\", \"A6\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 501, route sudah terdaftar\", () => pm.response.to.have.status(501));",
+                  "pm.test(\"kode NOT_IMPLEMENTED\", () =>",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NOT_IMPLEMENTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "K10 Reservasi saya",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/mine"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 501, route sudah terdaftar\", () => pm.response.to.have.status(501));",
+                  "pm.test(\"kode NOT_IMPLEMENTED\", () =>",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NOT_IMPLEMENTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "K11 Detail reservasi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/000000000000000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 501, route sudah terdaftar\", () => pm.response.to.have.status(501));",
+                  "pm.test(\"kode NOT_IMPLEMENTED\", () =>",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NOT_IMPLEMENTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "K12 Batalkan reservasi",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/reservations/000000000000000000000000",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 501, route sudah terdaftar\", () => pm.response.to.have.status(501));",
+                  "pm.test(\"kode NOT_IMPLEMENTED\", () =>",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NOT_IMPLEMENTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "K13 Semua reservasi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/reservations?showtime_id=000000000000000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 501, route sudah terdaftar\", () => pm.response.to.have.status(501));",
+                  "pm.test(\"kode NOT_IMPLEMENTED\", () =>",
+                  "  pm.expect(pm.response.json().code).to.eql(\"NOT_IMPLEMENTED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Pembanding",
       "item": [
         {

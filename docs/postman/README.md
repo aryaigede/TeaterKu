@@ -49,7 +49,7 @@ Hasil yang benar: kolom `failed` bernilai 0 di semua baris.
 
 ## Koleksi kerangka
 
-`teaterku-kerangka.postman_collection.json` memastikan route fitur yang belum dibuat sudah terdaftar dan menjawab `501 NOT_IMPLEMENTED`, bukan 404. Saat ini berisi studio dan jadwal tayang (T32a). Koleksi ini tidak butuh `genreId` maupun data di database.
+`teaterku-kerangka.postman_collection.json` memastikan route fitur yang belum dibuat sudah terdaftar dan menjawab `501 NOT_IMPLEMENTED`, bukan 404. Saat ini berisi studio, jadwal tayang (T32a), dan reservasi (T33a). Koleksi ini tidak butuh `genreId` maupun data di database.
 
 ```bash
 npx newman run docs/postman/teaterku-kerangka.postman_collection.json -e docs/postman/teaterku-local.postman_environment.json
