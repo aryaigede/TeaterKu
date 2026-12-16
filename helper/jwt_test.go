@@ -121,6 +121,14 @@ func TestParseAccessTokenMenolak(t *testing.T) {
 		},
 	}).SignedString([]byte(testSecret))
 
+	// Token tanpa role.
+	noRole, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject: "u1", Issuer: "teaterku",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString([]byte(testSecret))
+
 	tests := []struct{ name, token string }{
 		{"tanda tangan diubah satu karakter", tampered},
 		{"kedaluwarsa", expired},
@@ -130,6 +138,7 @@ func TestParseAccessTokenMenolak(t *testing.T) {
 		{"algoritma HS512", hs512},
 		{"tanpa masa berlaku", noExp},
 		{"tanpa subject", noSub},
+		{"tanpa role", noRole},
 		{"sampah", "bukan.token.jwt"},
 		{"kosong", ""},
 	}
@@ -137,6 +146,40 @@ func TestParseAccessTokenMenolak(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, err := m.ParseAccessToken(tt.token); !errors.Is(err, ErrInvalidToken) {
 				t.Errorf("err = %v, want ErrInvalidToken", err)
+			}
+		})
+	}
+}
+
+func TestMasaBerlakuToken(t *testing.T) {
+	m := newTestManager(t) // berlaku 15 menit
+	issuedAt := time.Now()
+	m.now = func() time.Time { return issuedAt }
+	token, err := m.GenerateAccessToken("u1", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name  string
+		age   time.Duration
+		valid bool
+	}{
+		{"umur 14 menit", 14 * time.Minute, true},
+		{"umur 16 menit", 16 * time.Minute, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m.now = func() time.Time { return issuedAt.Add(tt.age) }
+			_, err := m.ParseAccessToken(token)
+			if tt.valid {
+				if err != nil {
+					t.Errorf("seharusnya masih berlaku, dapat %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalidToken) || !errors.Is(err, jwt.ErrTokenExpired) {
+				t.Errorf("ingin ErrInvalidToken dengan penyebab kedaluwarsa, dapat %v", err)
 			}
 		})
 	}
