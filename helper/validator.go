@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/go-playground/validator/v10/non-standard/validators"
 )
 
 // validate dipakai bersama karena validator menyimpan cache struktur dan aman
@@ -25,6 +26,14 @@ func newValidator() *validator.Validate {
 		}
 		return name
 	})
+
+	// notblank menolak teks yang hanya berisi spasi, yang oleh required dianggap
+	// sudah terisi.
+	if err := v.RegisterValidation("notblank", validators.NotBlank); err != nil {
+		panic(err) // hanya terjadi bila nama tag salah, jadi ketahuan saat menyala
+	}
+	// optional_url menerima teks kosong supaya PATCH bisa menghapus URL.
+	v.RegisterAlias("optional_url", "len=0|http_url")
 	return v
 }
 
@@ -63,7 +72,7 @@ func fieldName(violation validator.FieldError) string {
 func violationMessage(violation validator.FieldError) string {
 	param := violation.Param()
 	switch violation.Tag() {
-	case "required":
+	case "required", "notblank":
 		return "wajib diisi"
 	case "min", "gte":
 		return "minimal " + param + unit(violation.Kind())
@@ -79,7 +88,7 @@ func violationMessage(violation validator.FieldError) string {
 		return "harus salah satu dari: " + strings.Join(strings.Fields(param), ", ")
 	case "email":
 		return "format email tidak valid"
-	case "url", "http_url":
+	case "url", "http_url", "optional_url":
 		return "format URL tidak valid"
 	case "unique":
 		return "tidak boleh berisi nilai yang sama"
