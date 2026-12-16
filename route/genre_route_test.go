@@ -18,7 +18,7 @@ func TestGenreSkeletonRoutes(t *testing.T) {
 	app := fiber.New(fiber.Config{
 		ErrorHandler: func(c *fiber.Ctx, err error) error { return helper.Fail(c, helper.ToAppError(err)) },
 	})
-	Register(app, Services{Genre: service.NewGenreService(nil)})
+	Register(app, Services{Genre: service.NewGenreService(nil, nil)})
 
 	tests := []struct{ method, path string }{
 		{"POST", "/api/v1/genres"},

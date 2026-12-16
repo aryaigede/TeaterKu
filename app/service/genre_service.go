@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/aryaigede/TeaterKu/app/model"
@@ -11,11 +13,12 @@ import (
 // GenreService menerima request untuk fitur genre.
 type GenreService struct {
 	genres repository.GenreRepository
+	movies repository.MovieRepository
 }
 
-// NewGenreService membuat GenreService dengan akses data genre.
-func NewGenreService(genres repository.GenreRepository) *GenreService {
-	return &GenreService{genres: genres}
+// NewGenreService membuat GenreService dengan akses data genre dan film.
+func NewGenreService(genres repository.GenreRepository, movies repository.MovieRepository) *GenreService {
+	return &GenreService{genres: genres, movies: movies}
 }
 
 // List menangani GET /genres.
@@ -51,4 +54,17 @@ func (s *GenreService) Replace(*fiber.Ctx) error {
 // 409 GENRE_IN_USE jika genre masih dipakai film (RANCANGAN bagian 5, 6.3, 8).
 func (s *GenreService) Delete(*fiber.Ctx) error {
 	return helper.NotImplemented()
+}
+
+// updateAndSync mengubah nama genre lalu menyelaraskan salinannya di koleksi
+// movies lewat UpdateMany.
+func (s *GenreService) updateAndSync(ctx context.Context, id, name string) (model.Genre, error) {
+	updated, err := s.genres.Update(ctx, id, name)
+	if err != nil {
+		return model.Genre{}, err
+	}
+	if err := s.movies.UpdateGenreName(ctx, updated.ID, updated.Name); err != nil {
+		return model.Genre{}, err
+	}
+	return updated, nil
 }
