@@ -11,7 +11,8 @@ import (
 // TODO(T32b): implementasi MongoDB beserta struct document dan constructor.
 type ShowtimeRepository interface {
 	// EnsureIndexes membuat index unik {studio._id, time_slots} khusus status
-	// scheduled, dan index {start_time} untuk daftar per tanggal (RANCANGAN 6.3).
+	// scheduled dan cancelling, serta index {start_time} untuk daftar per tanggal
+	// (RANCANGAN 6.3).
 	EnsureIndexes(ctx context.Context) error
 	// Create menyimpan jadwal dalam satu InsertOne. Jadwal yang berbagi satu
 	// potongan waktu saja di studio yang sama ditolak index unik dan
@@ -25,11 +26,17 @@ type ShowtimeRepository interface {
 	// $inc version dalam satu FindOneAndUpdate (RANCANGAN 7.4). Bila tidak ada
 	// dokumen yang cocok karena version berbeda, hasilnya error VERSION_CONFLICT.
 	UpdatePrice(ctx context.Context, id string, price, version int) (model.Showtime, error)
-	// Cancel mengubah status menjadi cancelled. Service lalu menghitung
-	// reservasi aktif; bila ada, ia memanggil Restore dan menjawab 409
-	// SHOWTIME_HAS_RESERVATIONS. Urutan tulis dulu, baru periksa ini wajib
-	// (RANCANGAN 7.3).
-	Cancel(ctx context.Context, id string) error
-	// Restore mengembalikan status jadwal yang baru dibatalkan menjadi scheduled.
-	Restore(ctx context.Context, id string) error
+	// BeginCancel mengubah status dari scheduled menjadi cancelling. Service lalu
+	// menghitung reservasi aktif: bila ada, ia memanggil RevertCancel dan menjawab
+	// 409 SHOWTIME_HAS_RESERVATIONS; bila tidak ada, ia memanggil FinishCancel.
+	// Urutan tulis dulu, baru periksa ini wajib (RANCANGAN 7.3).
+	//
+	// Status asal selalu ikut di filter, jadi dari beberapa pembatalan serentak
+	// hanya satu yang berjalan.
+	BeginCancel(ctx context.Context, id string) error
+	// FinishCancel mengubah status dari cancelling menjadi cancelled. Baru di sini
+	// slot waktunya dilepas dan bisa dipakai jadwal lain.
+	FinishCancel(ctx context.Context, id string) error
+	// RevertCancel mengembalikan status dari cancelling menjadi scheduled.
+	RevertCancel(ctx context.Context, id string) error
 }

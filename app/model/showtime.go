@@ -2,10 +2,13 @@ package model
 
 import "time"
 
-// Status jadwal tayang (RANCANGAN bagian 5).
+// Status jadwal tayang (RANCANGAN bagian 5). ShowtimeCancelling hanya sementara,
+// selama reservasi aktifnya diperiksa. Jadwalnya sudah tidak bisa dipesan, tetapi
+// slot waktunya masih terkunci supaya pembatalan bisa diurungkan (RANCANGAN 7.3).
 const (
-	ShowtimeScheduled = "scheduled"
-	ShowtimeCancelled = "cancelled"
+	ShowtimeScheduled  = "scheduled"
+	ShowtimeCancelling = "cancelling"
+	ShowtimeCancelled  = "cancelled"
 )
 
 // ShowtimeMovie adalah salinan ringkas film di dalam jadwal. Aman disalin karena
