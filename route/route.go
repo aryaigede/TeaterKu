@@ -11,6 +11,9 @@ import (
 type Services struct {
 	Health   *service.HealthService
 	Movie    *service.MovieService
+	Genre    *service.GenreService
+	Auth     *service.AuthService
+	User     *service.UserService
 	Studio   *service.StudioService
 	Showtime *service.ShowtimeService
 }
@@ -19,6 +22,9 @@ type Services struct {
 func Register(app *fiber.App, services Services) {
 	api := app.Group("/api/v1")
 	api.Get("/health", services.Health.Check)
+	registerAuth(api, services.Auth)
+	registerUser(api, services.User)
+	registerGenre(api, services.Genre)
 	registerMovie(api, services.Movie)
 	registerStudio(api, services.Studio)
 	registerShowtime(api, services.Showtime)
