@@ -40,9 +40,11 @@ definitions:
   model.GenreRequest:
     properties:
       name:
-        example: Drama
+        example: Musikal
         maxLength: 100
         type: string
+    required:
+    - name
     type: object
   model.GenreSummary:
     properties:

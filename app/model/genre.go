@@ -16,7 +16,8 @@ type GenreSummary struct {
 	Name string `json:"name" example:"Drama"`
 }
 
-// GenreRequest adalah isi POST /genres dan PUT /genres/:id.
+// GenreRequest adalah isi POST /genres dan PUT /genres/:id. Batas 100 karakter
+// diperiksa service setelah spasi di tepi dibuang; maxLength hanya untuk Swagger.
 type GenreRequest struct {
-	Name string `json:"name" validate:"notblank,max=100" example:"Drama"`
+	Name string `json:"name" validate:"notblank" binding:"required" maxLength:"100" example:"Musikal"`
 }

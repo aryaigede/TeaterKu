@@ -1768,11 +1768,14 @@ const docTemplate = `{
         },
         "model.GenreRequest": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "name": {
                     "type": "string",
                     "maxLength": 100,
-                    "example": "Drama"
+                    "example": "Musikal"
                 }
             }
         },
