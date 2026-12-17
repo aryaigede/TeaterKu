@@ -69,9 +69,9 @@ func TestGenreRoutesAuthAndRegistration(t *testing.T) {
 	}
 
 	tests := []struct {
-		method       string
-		path         string
-		adminStatus  int
+		method      string
+		path        string
+		adminStatus int
 	}{
 		{"POST", "/api/v1/genres", fiber.StatusBadRequest},
 		{"PUT", "/api/v1/genres/64b7f0c2a1b2c3d4e5f60701", fiber.StatusBadRequest},
