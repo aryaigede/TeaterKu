@@ -130,6 +130,7 @@ func run(role string) error {
 		Studio:      service.NewStudioService(),
 		Showtime:    service.NewShowtimeService(),
 		Reservation: service.NewReservationService(),
+		Report:      service.NewReportService(),
 		Tokens:      jwtManager,
 		Authorizer:  authorizer,
 	})

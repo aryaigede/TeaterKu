@@ -26,6 +26,7 @@ type Services struct {
 	Studio      *service.StudioService
 	Showtime    *service.ShowtimeService
 	Reservation *service.ReservationService
+	Report      *service.ReportService
 	Tokens      *helper.JWTManager
 	Authorizer  *helper.Authorizer
 }
@@ -43,6 +44,7 @@ func Register(app *fiber.App, services Services) {
 	registerStudio(api, services.Studio)
 	registerShowtime(api, services.Showtime)
 	registerReservation(api, services.Reservation)
+	registerReport(api, services.Report)
 }
 
 // loginLimiter membatasi percobaan login per IP supaya password tidak bisa
