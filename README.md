@@ -186,6 +186,7 @@ erDiagram
         ObjectID _id PK
         string name UK
         date created_at
+        date deleting_at "sementara, saat dihapus"
     }
     MOVIES {
         ObjectID _id PK

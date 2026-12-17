@@ -12,7 +12,13 @@ import (
 	"github.com/aryaigede/TeaterKu/app/model"
 )
 
-// GenreRepository adalah akses data genre.
+// deletingTimeout adalah umur tanda deleting_at. Sesudah tanda dipasang, hapus
+// genre paling lama menjalankan dua operasi yang masing-masing dibatasi 10 detik
+// (database/mongo.go). Tanda yang lebih tua berarti ditinggalkan server yang mati.
+const deletingTimeout = time.Minute
+
+// GenreRepository adalah akses data genre. Genre yang sedang dihapus tidak bisa
+// dibaca maupun diubah, tetapi namanya belum bisa dipakai genre lain.
 type GenreRepository interface {
 	EnsureIndexes(ctx context.Context) error
 	// EnsureExists menambah genre bila namanya belum ada. Hasilnya true hanya
@@ -28,14 +34,14 @@ type GenreRepository interface {
 	// Update mengubah nama genre. Mengembalikan ErrInvalidID, ErrNotFound, atau
 	// ErrDuplicate bila nama baru sudah dipakai genre lain.
 	Update(ctx context.Context, id, name string) (model.Genre, error)
-	// BeginDelete menandai genre sedang dalam proses hapus agar tidak dapat
-	// dipilih lagi oleh pembuatan atau pembaruan film baru selama pemeriksaan.
+	// BeginDelete menandai genre sedang dihapus. Tandanya kedaluwarsa setelah
+	// satu menit, jadi genre muncul lagi kalau server mati sebelum selesai.
 	BeginDelete(ctx context.Context, id string) error
 	// RevertDelete membatalkan penanda hapus ketika genre ternyata masih dipakai
 	// film atau pemeriksaan gagal.
 	RevertDelete(ctx context.Context, id string) error
-	// Delete menghapus genre berdasarkan id. Mengembalikan ErrInvalidID atau
-	// ErrNotFound.
+	// Delete menghapus genre yang sudah ditandai BeginDelete. Genre tanpa tanda,
+	// atau yang tandanya sudah kedaluwarsa, mengembalikan ErrNotFound.
 	Delete(ctx context.Context, id string) error
 }
 
@@ -89,13 +95,12 @@ func (r *genreRepository) EnsureExists(ctx context.Context, name string) (bool, 
 }
 
 func (r *genreRepository) FindByID(ctx context.Context, id string) (model.Genre, error) {
-	genreID, err := parseID(id)
+	filter, err := activeGenre(id)
 	if err != nil {
 		return model.Genre{}, err
 	}
 
 	var document genreDocument
-	filter := bson.D{{Key: "_id", Value: genreID}, {Key: "deleting_at", Value: nil}}
 	if err := r.collection.FindOne(ctx, filter).Decode(&document); err != nil {
 		return model.Genre{}, translateError("mencari genre", err)
 	}
@@ -109,7 +114,7 @@ func (r *genreRepository) FindAll(ctx context.Context) ([]model.Genre, error) {
 	opts := options.Find().
 		SetSort(bson.D{{Key: "name", Value: 1}}).
 		SetCollation(ignoreCase())
-	cursor, err := r.collection.Find(ctx, bson.D{{Key: "deleting_at", Value: nil}}, opts)
+	cursor, err := r.collection.Find(ctx, bson.D{notDeleting()}, opts)
 	if err != nil {
 		return nil, translateError("mengambil daftar genre", err)
 	}
@@ -145,7 +150,7 @@ func (r *genreRepository) Create(ctx context.Context, name string) (model.Genre,
 
 // Update mengubah nama satu genre lalu mengembalikan dokumen terbarunya.
 func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Genre, error) {
-	genreID, err := parseID(id)
+	filter, err := activeGenre(id)
 	if err != nil {
 		return model.Genre{}, err
 	}
@@ -153,7 +158,7 @@ func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Ge
 	var document genreDocument
 	err = r.collection.FindOneAndUpdate(
 		ctx,
-		bson.D{{Key: "_id", Value: genreID}, {Key: "deleting_at", Value: nil}},
+		filter,
 		bson.D{{Key: "$set", Value: bson.D{{Key: "name", Value: name}}}},
 		options.FindOneAndUpdate().SetReturnDocument(options.After),
 	).Decode(&document)
@@ -169,19 +174,18 @@ func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Ge
 // BeginDelete mengunci satu genre untuk dihapus dengan mengisi deleting_at
 // secara atomik, sehingga FindByID langsung menganggapnya tidak tersedia.
 func (r *genreRepository) BeginDelete(ctx context.Context, id string) error {
-	genreID, err := parseID(id)
+	filter, err := activeGenre(id)
 	if err != nil {
 		return err
 	}
 
-	var document genreDocument
-	err = r.collection.FindOneAndUpdate(
-		ctx,
-		bson.D{{Key: "_id", Value: genreID}, {Key: "deleting_at", Value: nil}},
-		bson.D{{Key: "$set", Value: bson.D{{Key: "deleting_at", Value: now()}}}},
-	).Decode(&document)
+	result, err := r.collection.UpdateOne(ctx, filter,
+		bson.D{{Key: "$set", Value: bson.D{{Key: "deleting_at", Value: now()}}}})
 	if err != nil {
 		return translateError("memulai hapus genre", err)
+	}
+	if result.MatchedCount == 0 {
+		return fmt.Errorf("memulai hapus genre: %w", ErrNotFound)
 	}
 	return nil
 }
@@ -203,14 +207,18 @@ func (r *genreRepository) RevertDelete(ctx context.Context, id string) error {
 	return nil
 }
 
-// Delete menghapus dokumen genre berdasarkan id.
+// Delete hanya menghapus selama tandanya masih berlaku. Begitu kedaluwarsa, genre
+// sudah bisa dipakai film lagi, jadi hasil pemeriksaan sebelumnya tidak sah.
 func (r *genreRepository) Delete(ctx context.Context, id string) error {
 	genreID, err := parseID(id)
 	if err != nil {
 		return err
 	}
 
-	result, err := r.collection.DeleteOne(ctx, bson.D{{Key: "_id", Value: genreID}})
+	result, err := r.collection.DeleteOne(ctx, bson.D{
+		{Key: "_id", Value: genreID},
+		{Key: "deleting_at", Value: bson.D{{Key: "$gte", Value: now().Add(-deletingTimeout)}}},
+	})
 	if err != nil {
 		return translateError("menghapus genre", err)
 	}
@@ -218,4 +226,22 @@ func (r *genreRepository) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("menghapus genre: %w", ErrNotFound)
 	}
 	return nil
+}
+
+// activeGenre membuat filter untuk satu genre yang tidak sedang dihapus.
+func activeGenre(id string) (bson.D, error) {
+	genreID, err := parseID(id)
+	if err != nil {
+		return nil, err
+	}
+	return bson.D{{Key: "_id", Value: genreID}, notDeleting()}, nil
+}
+
+// notDeleting juga meloloskan genre yang tanda hapusnya sudah kedaluwarsa.
+func notDeleting() bson.E {
+	expired := bson.D{{Key: "$lt", Value: now().Add(-deletingTimeout)}}
+	return bson.E{Key: "$or", Value: bson.A{
+		bson.D{{Key: "deleting_at", Value: nil}},
+		bson.D{{Key: "deleting_at", Value: expired}},
+	}}
 }
