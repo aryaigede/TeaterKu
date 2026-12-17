@@ -17,6 +17,7 @@ func setValidEnv(t *testing.T) {
 	t.Setenv("MONGO_MAX_POOL", "20")
 	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
 	t.Setenv("ALLOWED_ORIGINS", "http://localhost:5173")
+	t.Setenv("SWAGGER_ENABLED", "false")
 }
 
 func TestLoadEnvValid(t *testing.T) {
@@ -33,6 +34,20 @@ func TestLoadEnvValid(t *testing.T) {
 	}
 	if want := []string{"http://localhost:5173", "https://teaterku.id"}; !slices.Equal(env.AllowedOrigins, want) {
 		t.Errorf("dapat origin %v, ingin %v", env.AllowedOrigins, want)
+	}
+}
+
+func TestSwaggerMatiKecualiDinyalakan(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, "true": true} {
+		setValidEnv(t)
+		t.Setenv("SWAGGER_ENABLED", value)
+		env, err := LoadEnv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env.SwaggerEnabled != want {
+			t.Errorf("SWAGGER_ENABLED=%q: dapat %v, ingin %v", value, env.SwaggerEnabled, want)
+		}
 	}
 }
 
@@ -57,6 +72,7 @@ func TestLoadEnvDitolak(t *testing.T) {
 		{"origin tanpa skema", "ALLOWED_ORIGINS", "localhost:5173"},
 		{"origin dengan path", "ALLOWED_ORIGINS", "http://localhost:5173/"},
 		{"origin bintang", "ALLOWED_ORIGINS", "*"},
+		{"swagger bukan true atau false", "SWAGGER_ENABLED", "ya"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

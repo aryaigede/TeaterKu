@@ -1,0 +1,1231 @@
+basePath: /api/v1
+definitions:
+  model.ChangeRoleRequest:
+    properties:
+      role:
+        example: admin
+        maxLength: 50
+        type: string
+    required:
+    - role
+    type: object
+  model.ErrorResponse:
+    properties:
+      code:
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+      request_id:
+        type: string
+      success:
+        example: false
+        type: boolean
+    type: object
+  model.Genre:
+    properties:
+      created_at:
+        example: "2026-12-18T03:10:22.481Z"
+        type: string
+      id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      name:
+        example: Drama
+        type: string
+    type: object
+  model.GenreSummary:
+    properties:
+      id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      name:
+        example: Drama
+        type: string
+    type: object
+  model.HealthResponse:
+    properties:
+      database:
+        example: up
+        type: string
+    type: object
+  model.ListResponse:
+    properties:
+      data: {}
+      message:
+        type: string
+      meta:
+        $ref: '#/definitions/model.Meta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  model.LoginRequest:
+    properties:
+      email:
+        example: budi@example.com
+        type: string
+      password:
+        example: rahasia123
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  model.Meta:
+    properties:
+      has_more:
+        example: false
+        type: boolean
+      limit:
+        example: 10
+        type: integer
+      next_before:
+        type: string
+    type: object
+  model.Movie:
+    properties:
+      created_at:
+        example: "2026-12-18T03:10:22.481Z"
+        type: string
+      description:
+        example: Kisah sepuluh anak di Belitung
+        type: string
+      duration_minutes:
+        example: 124
+        type: integer
+      genre:
+        $ref: '#/definitions/model.GenreSummary'
+      id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      poster_url:
+        example: https://example.com/poster.jpg
+        type: string
+      title:
+        example: Laskar Pelangi
+        type: string
+      updated_at:
+        example: "2026-12-18T03:10:22.481Z"
+        type: string
+    type: object
+  model.MovieRequest:
+    properties:
+      description:
+        example: Kisah sepuluh anak di Belitung
+        maxLength: 2000
+        type: string
+      duration_minutes:
+        example: 124
+        maximum: 600
+        minimum: 1
+        type: integer
+      genre_id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      poster_url:
+        example: https://example.com/poster.jpg
+        maxLength: 500
+        type: string
+      title:
+        example: Laskar Pelangi
+        maxLength: 200
+        type: string
+    required:
+    - duration_minutes
+    - genre_id
+    - title
+    type: object
+  model.PatchMovieRequest:
+    properties:
+      description:
+        example: Kisah sepuluh anak di Belitung
+        maxLength: 2000
+        type: string
+      duration_minutes:
+        example: 150
+        maximum: 600
+        minimum: 1
+        type: integer
+      genre_id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      poster_url:
+        example: https://example.com/poster.jpg
+        maxLength: 500
+        type: string
+      title:
+        example: Laskar Pelangi (Versi Panjang)
+        maxLength: 200
+        type: string
+    type: object
+  model.Profile:
+    properties:
+      created_at:
+        example: "2026-12-18T03:10:22.481Z"
+        type: string
+      email:
+        example: budi@example.com
+        type: string
+      id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      is_active:
+        example: true
+        type: boolean
+      permissions:
+        example:
+        - genre:manage
+        - movie:manage
+        items:
+          type: string
+        type: array
+      role:
+        example: user
+        type: string
+      username:
+        example: budi
+        type: string
+    type: object
+  model.RefreshTokenRequest:
+    properties:
+      refresh_token:
+        type: string
+    required:
+    - refresh_token
+    type: object
+  model.RegisterRequest:
+    properties:
+      email:
+        example: budi@example.com
+        maxLength: 254
+        type: string
+      password:
+        example: rahasia123
+        maxLength: 72
+        minLength: 8
+        type: string
+      username:
+        example: budi
+        maxLength: 30
+        minLength: 3
+        type: string
+    required:
+    - email
+    - password
+    - username
+    type: object
+  model.SuccessResponse:
+    properties:
+      data: {}
+      message:
+        type: string
+      success:
+        example: true
+        type: boolean
+    type: object
+  model.TokenPair:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        example: 900
+        type: integer
+      refresh_token:
+        type: string
+      token_type:
+        example: Bearer
+        type: string
+    type: object
+  model.User:
+    properties:
+      created_at:
+        example: "2026-12-18T03:10:22.481Z"
+        type: string
+      email:
+        example: budi@example.com
+        type: string
+      id:
+        example: 6ad56544b40373846866ed4a
+        type: string
+      is_active:
+        example: true
+        type: boolean
+      role:
+        example: user
+        type: string
+      username:
+        example: budi
+        type: string
+    type: object
+info:
+  contact: {}
+  description: 'Backend reservasi tiket bioskop. Endpoint bertanda gembok butuh login:
+    ambil access_token dari POST /auth/login, tekan Authorize, lalu isi "Bearer" diikuti
+    spasi dan token itu.'
+  title: TeaterKu API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Salin access_token dari hasilnya, tekan Authorize, lalu isi: Bearer (spasi) access_token.
+        Dibatasi 5 kali per menit untuk setiap alamat IP.
+      parameters:
+      - description: Email dan password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TokenPair'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: email atau password salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: email atau password tidak diisi dengan benar'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "429":
+          description: 'TOO_MANY_REQUESTS: terlalu banyak percobaan login'
+          headers:
+            Retry-After:
+              description: Sisa waktu tunggu dalam detik
+              type: integer
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Login
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: Mencabut refresh token. Token yang sudah tidak berlaku tetap dijawab
+        200.
+      parameters:
+      - description: Refresh token dari login
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RefreshTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.SuccessResponse'
+        "400":
+          description: 'BAD_REQUEST: JSON rusak'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: refresh_token wajib diisi'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Logout
+      tags:
+      - auth
+  /auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Profile'
+              type: object
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: akun sudah tidak ada'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Profil saya
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Refresh token hanya bisa dipakai sekali. Hasilnya berisi access
+        token dan refresh token baru.
+      parameters:
+      - description: Refresh token dari login
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RefreshTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TokenPair'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: refresh token salah, kedaluwarsa, atau sudah
+            dipakai'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: refresh_token wajib diisi'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Perbarui token
+      tags:
+      - auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Akun baru selalu mendapat role user.
+      parameters:
+      - description: Data akun
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: Alamat profil, yaitu /api/v1/auth/me
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "409":
+          description: 'CONFLICT: username atau email sudah terdaftar'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: data akun melanggar aturan, rinciannya di
+            fields'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar akun
+      tags:
+      - auth
+  /genres:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Genre'
+                  type: array
+              type: object
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar genre
+      tags:
+      - genre
+    post:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Tambah genre (belum tersedia)
+      tags:
+      - genre
+  /genres/{id}:
+    delete:
+      parameters:
+      - description: Id genre
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Hapus genre (belum tersedia)
+      tags:
+      - genre
+    put:
+      parameters:
+      - description: Id genre
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Ganti nama genre (belum tersedia)
+      tags:
+      - genre
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.HealthResponse'
+              type: object
+        "503":
+          description: 'SERVICE_UNAVAILABLE: database tidak bisa dihubungi'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Kondisi server dan database
+      tags:
+      - sistem
+  /movies:
+    get:
+      description: Diurutkan dari film terbaru. Untuk halaman berikutnya, kirim meta.next_before
+        sebagai before.
+      parameters:
+      - description: Kata kunci judul
+        in: query
+        name: search
+        type: string
+      - description: Hanya film dengan genre ini
+        in: query
+        name: genre_id
+        type: string
+      - description: Id film terakhir di halaman sebelumnya
+        in: query
+        name: before
+        type: string
+      - default: 10
+        description: Jumlah film per halaman
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.ListResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.Movie'
+                  type: array
+              type: object
+        "400":
+          description: 'BAD_REQUEST: limit bukan angka, atau format genre_id atau
+            before salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: limit di luar 1 sampai 100'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar film
+      tags:
+      - film
+    post:
+      consumes:
+      - application/json
+      description: Butuh permission movie:manage. Ambil genre_id dari GET /genres.
+      parameters:
+      - description: Data film
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.MovieRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: Alamat film yang baru dibuat
+              type: string
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Movie'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak atau format genre_id salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: tidak punya izin'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: genre tidak ditemukan'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: aturan film dilanggar, rinciannya di fields'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tambah film
+      tags:
+      - film
+  /movies/{id}:
+    delete:
+      description: Butuh permission movie:manage. Film disembunyikan (soft delete),
+        jadwal dan reservasi lama tetap ada.
+      parameters:
+      - description: Id film
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Berhasil dihapus, tanpa isi
+        "400":
+          description: 'BAD_REQUEST: format id salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: tidak punya izin'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: film tidak ditemukan atau sudah dihapus'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus film
+      tags:
+      - film
+    get:
+      parameters:
+      - description: Id film
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Movie'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: format id salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: film tidak ditemukan atau sudah dihapus'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Detail film
+      tags:
+      - film
+    patch:
+      consumes:
+      - application/json
+      description: Butuh permission movie:manage. Kirim hanya field yang ingin diubah,
+        hapus sisanya dari contoh.
+      parameters:
+      - description: Id film
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Field yang diubah
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.PatchMovieRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Movie'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak, format id salah, atau tidak ada data
+            yang diubah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: tidak punya izin'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: film atau genre tidak ditemukan'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: aturan film dilanggar, rinciannya di fields'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah sebagian data film
+      tags:
+      - film
+    put:
+      consumes:
+      - application/json
+      description: Butuh permission movie:manage. Field opsional yang tidak dikirim
+        akan dikosongkan.
+      parameters:
+      - description: Id film
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Data film lengkap
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.MovieRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Movie'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak atau format id salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: tidak punya izin'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: film atau genre tidak ditemukan'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: aturan film dilanggar, rinciannya di fields'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ganti seluruh data film
+      tags:
+      - film
+  /reports/occupancy:
+    get:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Laporan okupansi (belum tersedia)
+      tags:
+      - laporan
+  /reports/revenue:
+    get:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Laporan pendapatan (belum tersedia)
+      tags:
+      - laporan
+  /reservations:
+    get:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Semua reservasi (belum tersedia)
+      tags:
+      - reservasi
+    post:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Pesan kursi (belum tersedia)
+      tags:
+      - reservasi
+  /reservations/{id}:
+    get:
+      parameters:
+      - description: Id reservasi
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Detail reservasi (belum tersedia)
+      tags:
+      - reservasi
+    patch:
+      parameters:
+      - description: Id reservasi
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Batalkan reservasi (belum tersedia)
+      tags:
+      - reservasi
+  /reservations/mine:
+    get:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Reservasi saya (belum tersedia)
+      tags:
+      - reservasi
+  /showtimes:
+    get:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Jadwal tayang pada satu tanggal (belum tersedia)
+      tags:
+      - jadwal tayang
+    post:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Tambah jadwal tayang (belum tersedia)
+      tags:
+      - jadwal tayang
+  /showtimes/{id}:
+    delete:
+      parameters:
+      - description: Id jadwal tayang
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Batalkan jadwal tayang (belum tersedia)
+      tags:
+      - jadwal tayang
+    patch:
+      parameters:
+      - description: Id jadwal tayang
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Ubah harga jadwal tayang (belum tersedia)
+      tags:
+      - jadwal tayang
+  /showtimes/{id}/seats:
+    get:
+      parameters:
+      - description: Id jadwal tayang
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Denah kursi satu jadwal tayang (belum tersedia)
+      tags:
+      - reservasi
+  /studios:
+    get:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Daftar studio (belum tersedia)
+      tags:
+      - studio
+    post:
+      produces:
+      - application/json
+      responses:
+        "501":
+          description: 'NOT_IMPLEMENTED: fitur belum tersedia'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      summary: Tambah studio (belum tersedia)
+      tags:
+      - studio
+  /users:
+    get:
+      description: Butuh permission user:list. Diurutkan dari user terbaru.
+      parameters:
+      - description: Id user terakhir di halaman sebelumnya
+        in: query
+        name: before
+        type: string
+      - default: 10
+        description: Jumlah user per halaman
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.ListResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.User'
+                  type: array
+              type: object
+        "400":
+          description: 'BAD_REQUEST: limit bukan angka atau format before salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: tidak punya izin'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: limit di luar 1 sampai 100'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar user
+      tags:
+      - user
+  /users/{id}/role:
+    patch:
+      consumes:
+      - application/json
+      description: Butuh permission role:assign. Role baru berlaku setelah access
+        token lama user itu habis.
+      parameters:
+      - description: Id user
+        example: 6ad56544b40373846866ed4a
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role baru
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ChangeRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/model.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "400":
+          description: 'BAD_REQUEST: JSON rusak atau format id salah'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "401":
+          description: 'UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "403":
+          description: 'FORBIDDEN: tidak punya izin, atau mengubah role sendiri'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "404":
+          description: 'NOT_FOUND: user tidak ditemukan'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "415":
+          description: 'UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "422":
+          description: 'VALIDATION_ERROR: role tidak dikenal'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+        "500":
+          description: 'INTERNAL_ERROR: kesalahan server'
+          schema:
+            $ref: '#/definitions/model.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ubah role user
+      tags:
+      - user
+securityDefinitions:
+  BearerAuth:
+    description: 'Isi dengan: Bearer (spasi) access_token'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

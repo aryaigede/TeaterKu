@@ -15,11 +15,23 @@ func NewStudioService() *StudioService {
 }
 
 // List menangani GET /studios.
+//
+// @Summary Daftar studio (belum tersedia)
+// @Tags studio
+// @Produce json
+// @Failure 501 {object} model.ErrorResponse "NOT_IMPLEMENTED: fitur belum tersedia"
+// @Router /studios [get]
 func (s *StudioService) List(c *fiber.Ctx) error {
 	return helper.NotImplemented()
 }
 
 // Create menangani POST /studios.
+//
+// @Summary Tambah studio (belum tersedia)
+// @Tags studio
+// @Produce json
+// @Failure 501 {object} model.ErrorResponse "NOT_IMPLEMENTED: fitur belum tersedia"
+// @Router /studios [post]
 func (s *StudioService) Create(c *fiber.Ctx) error {
 	return helper.NotImplemented()
 }
