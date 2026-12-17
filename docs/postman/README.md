@@ -10,26 +10,14 @@ Koleksi ini menguji endpoint film dari awal sampai akhir, termasuk kasus gagal.
 
 ## Persiapan
 
-1. Isi `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` di `.env`, jalankan MongoDB, isi data awal, lalu nyalakan server dari root repo:
-
-   ```bash
-   go run . -role=seed
-   go run .
-   ```
-
-2. Ambil id salah satu genre. Id ini berbeda di setiap database.
-
-   ```bash
-   mongosh teaterku --eval "db.genres.find({}, { name: 1 })"
-   ```
-
-   Tanpa `mongosh`, buka koleksi `genres` di MongoDB Compass dan salin `_id`-nya.
+1. Jalankan seed dan server seperti di [README utama](../../README.md#cara-menjalankan), dengan `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` terisi.
+2. Buka <http://localhost:3000/api/v1/genres> (dengan Docker: port 8080), lalu salin `id` salah satu genre. Id ini berbeda di setiap database.
 
 ## Lewat Postman
 
-1. Import kedua file JSON di atas.
-2. Pilih environment **TeaterKu Local**, lalu isi `genreId` dengan id tadi (24 karakter, tanpa `ObjectId(...)`). Isi juga `adminEmail` dan `adminPassword` sesuai `SEED_ADMIN_*` di `.env`.
-3. Jalankan seluruh koleksi dengan Collection Runner, sesuai urutan.
+1. Import ketiga file JSON di atas.
+2. Pilih environment **TeaterKu Local**, lalu isi `genreId` dengan id tadi (24 karakter, tanpa `ObjectId(...)`). Isi juga `adminEmail` dan `adminPassword` sesuai `SEED_ADMIN_*` di `.env`. Dengan Docker, ubah `baseUrl` menjadi `http://localhost:8080/api/v1`.
+3. Jalankan koleksi film dengan Collection Runner, sesuai urutan.
 
 ## Lewat terminal
 
@@ -38,6 +26,8 @@ Butuh Node.js. Jalankan dari root repo:
 ```bash
 npx newman run docs/postman/teaterku-movie.postman_collection.json -e docs/postman/teaterku-local.postman_environment.json --env-var "genreId=ISI_ID_GENRE" --env-var "adminEmail=ISI_EMAIL" --env-var "adminPassword=ISI_PASSWORD"
 ```
+
+Dengan Docker, tambahkan `--env-var "baseUrl=http://localhost:8080/api/v1"`.
 
 Hasil yang benar: kolom `failed` bernilai 0 di semua baris.
 
