@@ -136,23 +136,193 @@ func newAuthTestApp(t *testing.T) (*fiber.App, *fakeAuthUserRepo, *fakeAuthToken
 			return helper.Fail(c, helper.ToAppError(err))
 		},
 	})
+	// Pengganti middleware.RequireAuth. Pemeriksaan token dan permission diuji
+	// di package middleware dan route.
+	app.Use(func(c *fiber.Ctx) error {
+		if token, found := strings.CutPrefix(c.Get("Authorization"), "Bearer "); found {
+			if user, err := jwtMgr.ParseAccessToken(token); err == nil {
+				helper.SetAuthUser(c, user)
+			}
+		}
+		return c.Next()
+	})
 	app.Post("/auth/register", authSvc.Register)
 	app.Post("/auth/login", authSvc.Login)
 	app.Post("/auth/refresh", authSvc.Refresh)
 	app.Post("/auth/logout", authSvc.Logout)
-	app.Get("/auth/me", func(c *fiber.Ctx) error {
-		if hdr := c.Get("Authorization"); strings.HasPrefix(hdr, "Bearer ") {
-			u, err := jwtMgr.ParseAccessToken(strings.TrimPrefix(hdr, "Bearer "))
-			if err == nil {
-				helper.SetAuthUser(c, u)
-			}
-		}
-		return authSvc.Me(c)
-	})
+	app.Get("/auth/me", authSvc.Me)
 	app.Get("/users", userSvc.List)
 	app.Patch("/users/:id/role", userSvc.ChangeRole)
 
 	return app, users, tokens, jwtMgr
+}
+
+// authCall mengirim satu request JSON. token kosong berarti belum login.
+func authCall(t *testing.T, app *fiber.App, method, path, body, token string) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := app.Test(req, -1) // bcrypt bisa lebih lama dari batas bawaan 1 detik
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(raw)
+}
+
+// registerAndLogin membuat akun fina lalu mengembalikan token hasil login-nya.
+func registerAndLogin(t *testing.T, app *fiber.App) model.TokenPair {
+	t.Helper()
+	status, body := authCall(t, app, "POST", "/auth/register",
+		`{"username":"fina","email":"fina@example.com","password":"password123"}`, "")
+	if status != http.StatusCreated {
+		t.Fatalf("register: dapat %d %s", status, body)
+	}
+	status, body = authCall(t, app, "POST", "/auth/login", `{"email":"fina@example.com","password":"password123"}`, "")
+	if status != http.StatusOK {
+		t.Fatalf("login: dapat %d %s", status, body)
+	}
+	var payload struct {
+		Data model.TokenPair `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatal(err)
+	}
+	return payload.Data
+}
+
+func TestRegisterSelaluMenjadiUser(t *testing.T) {
+	app, users, _, _ := newAuthTestApp(t)
+	status, body := authCall(t, app, "POST", "/auth/register",
+		`{"username":"nakal","email":"nakal@example.com","password":"password123","role":"admin"}`, "")
+	if status != http.StatusCreated {
+		t.Fatalf("dapat %d %s", status, body)
+	}
+	if len(users.users) != 1 {
+		t.Fatalf("ingin 1 user tersimpan, dapat %d", len(users.users))
+	}
+	for _, user := range users.users {
+		if user.Role != "user" || !user.IsActive {
+			t.Errorf("pendaftar harus user aktif, dapat %+v", user)
+		}
+		if user.PasswordHash == "password123" || !helper.CheckPassword(user.PasswordHash, "password123") {
+			t.Error("password harus disimpan sebagai hash bcrypt")
+		}
+		if strings.Contains(body, user.PasswordHash) {
+			t.Errorf("hash password ikut terkirim: %s", body)
+		}
+	}
+}
+
+func TestRegisterDitolak(t *testing.T) {
+	app, _, _, _ := newAuthTestApp(t)
+	registerAndLogin(t, app)
+	tests := []struct {
+		name, body string
+		status     int
+		contains   string
+	}{
+		{"username sudah dipakai", `{"username":"FINA","email":"lain@example.com","password":"password123"}`, 409, helper.CodeConflict},
+		{"email sudah dipakai", `{"username":"lain","email":"FINA@example.com","password":"password123"}`, 409, helper.CodeConflict},
+		{"username pendek ditutupi spasi", `{"username":"  a  ","email":"a@example.com","password":"password123"}`, 422, `"username"`},
+		{"password lebih dari 72 byte", `{"username":"beni","email":"b@example.com","password":"` + strings.Repeat("é", 40) + `"}`, 422, `"password"`},
+		{"JSON rusak", `{"username":`, 400, helper.CodeBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, body := authCall(t, app, "POST", "/auth/register", tt.body, "")
+			if status != tt.status || !strings.Contains(body, tt.contains) {
+				t.Errorf("dapat %d %s, ingin %d %s", status, body, tt.status, tt.contains)
+			}
+		})
+	}
+}
+
+func TestLoginDitolakDenganPesanYangSama(t *testing.T) {
+	app, users, _, _ := newAuthTestApp(t)
+	registerAndLogin(t, app)
+
+	wrongStatus, wrongBody := authCall(t, app, "POST", "/auth/login", `{"email":"fina@example.com","password":"salah1234"}`, "")
+	unknownStatus, unknownBody := authCall(t, app, "POST", "/auth/login", `{"email":"tidakada@example.com","password":"password123"}`, "")
+	for id, user := range users.users {
+		user.IsActive = false
+		users.users[id] = user
+	}
+	inactiveStatus, inactiveBody := authCall(t, app, "POST", "/auth/login", `{"email":"fina@example.com","password":"password123"}`, "")
+
+	if wrongStatus != 401 || unknownStatus != 401 || inactiveStatus != 401 {
+		t.Errorf("ingin 401 semua, dapat password salah %d, email asing %d, akun nonaktif %d",
+			wrongStatus, unknownStatus, inactiveStatus)
+	}
+	// Pesan yang berbeda akan memberi tahu penebak email mana yang terdaftar.
+	if wrongBody != unknownBody || wrongBody != inactiveBody {
+		t.Errorf("pesan harus sama:\n%s\n%s\n%s", wrongBody, unknownBody, inactiveBody)
+	}
+}
+
+func TestRefreshAkunNonaktifDitolak(t *testing.T) {
+	app, users, _, _ := newAuthTestApp(t)
+	pair := registerAndLogin(t, app)
+	for id, user := range users.users {
+		user.IsActive = false
+		users.users[id] = user
+	}
+	if status, body := authCall(t, app, "POST", "/auth/refresh", `{"refresh_token":"`+pair.RefreshToken+`"}`, ""); status != 401 {
+		t.Errorf("ingin 401, dapat %d %s", status, body)
+	}
+}
+
+func TestLogoutMencabutRefreshToken(t *testing.T) {
+	app, _, _, _ := newAuthTestApp(t)
+	pair := registerAndLogin(t, app)
+	body := `{"refresh_token":"` + pair.RefreshToken + `"}`
+	if status, raw := authCall(t, app, "POST", "/auth/logout", body, ""); status != 200 {
+		t.Fatalf("logout: ingin 200, dapat %d %s", status, raw)
+	}
+	if status, raw := authCall(t, app, "POST", "/auth/refresh", body, ""); status != 401 {
+		t.Errorf("refresh setelah logout: ingin 401, dapat %d %s", status, raw)
+	}
+}
+
+func TestChangeRole(t *testing.T) {
+	app, users, _, jwtMgr := newAuthTestApp(t)
+	const adminID, otherID = "65f0000000000000000000aa", "65f0000000000000000000bb"
+	users.users[adminID] = model.User{ID: adminID, Username: "admin", Role: "admin", IsActive: true}
+	users.users[otherID] = model.User{ID: otherID, Username: "budi", Role: "user", IsActive: true}
+	token, err := jwtMgr.GenerateAccessToken(adminID, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name, id, body, token string
+		status                int
+	}{
+		{"role sendiri", adminID, `{"role":"user"}`, token, 403},
+		{"role sendiri dengan id huruf besar", strings.ToUpper(adminID), `{"role":"user"}`, token, 403},
+		{"belum login", otherID, `{"role":"admin"}`, "", 401},
+		{"role tidak dikenal", otherID, `{"role":"raja"}`, token, 422},
+		{"role kosong", otherID, `{"role":" "}`, token, 422},
+		{"user tidak ada", "65f0000000000000000000cc", `{"role":"admin"}`, token, 404},
+		{"user lain", otherID, `{"role":"admin"}`, token, 200},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if status, body := authCall(t, app, "PATCH", "/users/"+tt.id+"/role", tt.body, tt.token); status != tt.status {
+				t.Errorf("dapat %d %s, ingin %d", status, body, tt.status)
+			}
+		})
+	}
+	if users.users[adminID].Role != "admin" || users.users[otherID].Role != "admin" {
+		t.Errorf("hasil akhir salah: admin %q, budi %q", users.users[adminID].Role, users.users[otherID].Role)
+	}
 }
 
 func TestAuthRegisterLoginRefreshLogoutAndMe(t *testing.T) {
