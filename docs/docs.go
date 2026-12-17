@@ -413,16 +413,96 @@ const docTemplate = `{
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Butuh permission genre:manage. Nama genre harus unik tanpa membedakan huruf besar-kecil.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "genre"
                 ],
-                "summary": "Tambah genre (belum tersedia)",
+                "summary": "Tambah genre",
+                "parameters": [
+                    {
+                        "description": "Data genre",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.GenreRequest"
+                        }
+                    }
+                ],
                 "responses": {
-                    "501": {
-                        "description": "NOT_IMPLEMENTED: fitur belum tersedia",
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/model.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.Genre"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        "headers": {
+                            "Location": {
+                                "type": "string",
+                                "description": "Alamat genre yang baru dibuat"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST: JSON rusak atau isi kosong",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN: tidak punya izin",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CONFLICT: nama genre sudah ada",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_ERROR: nama genre wajib diisi dan maksimal 100 karakter",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "INTERNAL_ERROR: kesalahan server",
                         "schema": {
                             "$ref": "#/definitions/model.ErrorResponse"
                         }
@@ -432,13 +512,22 @@ const docTemplate = `{
         },
         "/genres/{id}": {
             "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Butuh permission genre:manage. Nama baru turut diselaraskan ke daftar film yang memakai genre ini.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "genre"
                 ],
-                "summary": "Ganti nama genre (belum tersedia)",
+                "summary": "Ganti nama genre",
                 "parameters": [
                     {
                         "type": "string",
@@ -447,11 +536,80 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Nama genre baru",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.GenreRequest"
+                        }
                     }
                 ],
                 "responses": {
-                    "501": {
-                        "description": "NOT_IMPLEMENTED: fitur belum tersedia",
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/model.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.Genre"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST: JSON rusak atau format id genre tidak valid",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN: tidak punya izin",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND: genre tidak ditemukan",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "CONFLICT: nama genre sudah ada",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_ERROR: nama genre wajib diisi dan maksimal 100 karakter",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "INTERNAL_ERROR: kesalahan server",
                         "schema": {
                             "$ref": "#/definitions/model.ErrorResponse"
                         }
@@ -459,13 +617,19 @@ const docTemplate = `{
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Butuh permission genre:manage. Ditolak 409 GENRE_IN_USE jika genre masih dipakai film aktif.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "genre"
                 ],
-                "summary": "Hapus genre (belum tersedia)",
+                "summary": "Hapus genre",
                 "parameters": [
                     {
                         "type": "string",
@@ -477,8 +641,41 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "501": {
-                        "description": "NOT_IMPLEMENTED: fitur belum tersedia",
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST: format id genre tidak valid",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN: tidak punya izin",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND: genre tidak ditemukan",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "GENRE_IN_USE: genre masih digunakan oleh film",
+                        "schema": {
+                            "$ref": "#/definitions/model.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "INTERNAL_ERROR: kesalahan server",
                         "schema": {
                             "$ref": "#/definitions/model.ErrorResponse"
                         }
@@ -1566,6 +1763,19 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Drama"
+                }
+            }
+        },
+        "model.GenreRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Musikal"
                 }
             }
         },

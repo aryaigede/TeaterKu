@@ -39,7 +39,7 @@ func Register(app *fiber.App, services Services) {
 	api.Get("/health", services.Health.Check)
 	registerAuth(api, services.Auth, services.Tokens)
 	registerUser(api, services.User, services.Tokens, services.Authorizer)
-	registerGenre(api, services.Genre)
+	registerGenre(api, services.Genre, services.Tokens, services.Authorizer)
 	registerMovie(api, services.Movie, services.Tokens, services.Authorizer)
 	registerStudio(api, services.Studio)
 	registerShowtime(api, services.Showtime)

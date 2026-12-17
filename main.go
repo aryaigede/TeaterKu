@@ -135,7 +135,7 @@ func run(role string) error {
 	route.Register(app, route.Services{
 		Health:      service.NewHealthService(db),
 		Movie:       service.NewMovieService(movies, genres),
-		Genre:       service.NewGenreService(genres),
+		Genre:       service.NewGenreService(genres, movies),
 		Auth:        service.NewAuthService(users, tokens, roles, authCfg),
 		User:        service.NewUserService(users, roles),
 		Studio:      service.NewStudioService(),

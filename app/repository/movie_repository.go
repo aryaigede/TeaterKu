@@ -27,6 +27,11 @@ type MovieRepository interface {
 	// Update hanya menulis field yang diisi, lalu mengembalikan hasil akhirnya.
 	Update(ctx context.Context, id string, changes model.MovieChanges) (model.Movie, error)
 	SoftDelete(ctx context.Context, id string) error
+	// UpdateGenreName menyelaraskan salinan genre.name pada koleksi movies saat
+	// nama genre diubah.
+	UpdateGenreName(ctx context.Context, genreID, name string) error
+	// ExistsByGenreID memeriksa apakah masih ada film aktif yang memakai genre.
+	ExistsByGenreID(ctx context.Context, genreID string) (bool, error)
 }
 
 // movieDocument adalah bentuk film di koleksi movies.
@@ -227,6 +232,46 @@ func (r *movieRepository) SoftDelete(ctx context.Context, id string) error {
 		return fmt.Errorf("menghapus film: %w", ErrNotFound)
 	}
 	return nil
+}
+
+// UpdateGenreName memperbarui salinan genre.name pada semua film dengan genre._id
+// terkait bila namanya berbeda. Tanpa transaction, kegagalan di tengah dapat
+// meninggalkan sebagian film dengan nama genre lama; mengulang operasi akan
+// menyelaraskan sisanya secara idempoten.
+func (r *movieRepository) UpdateGenreName(ctx context.Context, genreID, name string) error {
+	objectID, err := parseID(genreID)
+	if err != nil {
+		return err
+	}
+
+	filter := bson.D{
+		{Key: "genre._id", Value: objectID},
+		{Key: "genre.name", Value: bson.D{{Key: "$ne", Value: name}}},
+	}
+	update := bson.D{{Key: "$set", Value: bson.D{{Key: "genre.name", Value: name}}}}
+	if _, err := r.collection.UpdateMany(ctx, filter, update); err != nil {
+		return translateError("menyelaraskan nama genre di film", err)
+	}
+	return nil
+}
+
+// ExistsByGenreID memeriksa apakah masih ada minimal satu film aktif
+// (deleted_at == nil) yang memakai genre terkait.
+func (r *movieRepository) ExistsByGenreID(ctx context.Context, genreID string) (bool, error) {
+	objectID, err := parseID(genreID)
+	if err != nil {
+		return false, err
+	}
+
+	filter := bson.D{
+		{Key: "genre._id", Value: objectID},
+		{Key: "deleted_at", Value: nil},
+	}
+	count, err := r.collection.CountDocuments(ctx, filter, options.Count().SetLimit(1))
+	if err != nil {
+		return false, translateError("memeriksa pemakaian genre di film", err)
+	}
+	return count > 0, nil
 }
 
 // activeMovie membuat filter untuk satu film yang belum dihapus.

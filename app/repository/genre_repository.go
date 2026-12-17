@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -13,7 +12,13 @@ import (
 	"github.com/aryaigede/TeaterKu/app/model"
 )
 
-// GenreRepository adalah akses data genre.
+// deletingTimeout adalah umur tanda deleting_at. Sesudah tanda dipasang, hapus
+// genre paling lama menjalankan dua operasi yang masing-masing dibatasi 10 detik
+// (database/mongo.go). Tanda yang lebih tua berarti ditinggalkan server yang mati.
+const deletingTimeout = time.Minute
+
+// GenreRepository adalah akses data genre. Genre yang sedang dihapus tidak bisa
+// dibaca maupun diubah, tetapi namanya belum bisa dipakai genre lain.
 type GenreRepository interface {
 	EnsureIndexes(ctx context.Context) error
 	// EnsureExists menambah genre bila namanya belum ada. Hasilnya true hanya
@@ -23,20 +28,29 @@ type GenreRepository interface {
 	// FindAll mengembalikan seluruh genre yang diurutkan menurut nama tanpa
 	// membedakan huruf besar-kecil.
 	FindAll(ctx context.Context) ([]model.Genre, error)
-	// Create menambah genre baru. Implementasi MongoDB menyusul di T31b.
+	// Create menambah genre baru. Nama ganda (tidak peka huruf besar-kecil)
+	// mengembalikan ErrDuplicate.
 	Create(ctx context.Context, name string) (model.Genre, error)
-	// Update mengubah nama genre. Implementasi MongoDB menyusul di T31b.
+	// Update mengubah nama genre. Mengembalikan ErrInvalidID, ErrNotFound, atau
+	// ErrDuplicate bila nama baru sudah dipakai genre lain.
 	Update(ctx context.Context, id, name string) (model.Genre, error)
-	// Delete menghapus genre bila tidak lagi dipakai film. Implementasi
-	// MongoDB menyusul di T31b.
+	// BeginDelete menandai genre sedang dihapus. Tandanya kedaluwarsa setelah
+	// satu menit, jadi genre muncul lagi kalau server mati sebelum selesai.
+	BeginDelete(ctx context.Context, id string) error
+	// RevertDelete membatalkan penanda hapus ketika genre ternyata masih dipakai
+	// film atau pemeriksaan gagal.
+	RevertDelete(ctx context.Context, id string) error
+	// Delete menghapus genre yang sudah ditandai BeginDelete. Genre tanpa tanda,
+	// atau yang tandanya sudah kedaluwarsa, mengembalikan ErrNotFound.
 	Delete(ctx context.Context, id string) error
 }
 
 // genreDocument adalah bentuk genre di koleksi genres.
 type genreDocument struct {
-	ID        bson.ObjectID `bson:"_id"`
-	Name      string        `bson:"name"`
-	CreatedAt time.Time     `bson:"created_at"`
+	ID         bson.ObjectID `bson:"_id"`
+	Name       string        `bson:"name"`
+	CreatedAt  time.Time     `bson:"created_at"`
+	DeletingAt *time.Time    `bson:"deleting_at,omitempty"`
 }
 
 func (d genreDocument) toModel() model.Genre {
@@ -81,26 +95,26 @@ func (r *genreRepository) EnsureExists(ctx context.Context, name string) (bool, 
 }
 
 func (r *genreRepository) FindByID(ctx context.Context, id string) (model.Genre, error) {
-	genreID, err := parseID(id)
+	filter, err := activeGenre(id)
 	if err != nil {
 		return model.Genre{}, err
 	}
 
 	var document genreDocument
-	if err := r.collection.FindOne(ctx, bson.D{{Key: "_id", Value: genreID}}).Decode(&document); err != nil {
+	if err := r.collection.FindOne(ctx, filter).Decode(&document); err != nil {
 		return model.Genre{}, translateError("mencari genre", err)
 	}
 	return document.toModel(), nil
 }
 
-// FindAll mengambil seluruh genre berurutan berdasarkan nama dengan collation
-// yang sama seperti index uniknya. Hasil kosong dikembalikan sebagai slice
-// non-nil agar JSON tetap [].
+// FindAll mengambil seluruh genre aktif berurutan berdasarkan nama dengan
+// collation yang sama seperti index uniknya. Hasil kosong dikembalikan sebagai
+// slice non-nil agar JSON tetap [].
 func (r *genreRepository) FindAll(ctx context.Context) ([]model.Genre, error) {
 	opts := options.Find().
 		SetSort(bson.D{{Key: "name", Value: 1}}).
 		SetCollation(ignoreCase())
-	cursor, err := r.collection.Find(ctx, bson.D{}, opts)
+	cursor, err := r.collection.Find(ctx, bson.D{notDeleting()}, opts)
 	if err != nil {
 		return nil, translateError("mengambil daftar genre", err)
 	}
@@ -117,17 +131,117 @@ func (r *genreRepository) FindAll(ctx context.Context) ([]model.Genre, error) {
 	return genres, nil
 }
 
-// TODO(T31b): implementasikan Create genre dan terjemahkan duplicate key ke ErrDuplicate.
-func (r *genreRepository) Create(context.Context, string) (model.Genre, error) {
-	return model.Genre{}, errors.New("genre repository Create belum diimplementasikan (T31b)")
+// Create menyimpan genre baru ke koleksi genres. Index unik dengan collation
+// ignoreCase menolak nama ganda walaupun berbeda huruf besar-kecil.
+func (r *genreRepository) Create(ctx context.Context, name string) (model.Genre, error) {
+	document := genreDocument{
+		ID:        bson.NewObjectID(),
+		Name:      name,
+		CreatedAt: now(),
+	}
+	if _, err := r.collection.InsertOne(ctx, document); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return model.Genre{}, fmt.Errorf("menyimpan genre: %w", ErrDuplicate)
+		}
+		return model.Genre{}, translateError("menyimpan genre", err)
+	}
+	return document.toModel(), nil
 }
 
-// TODO(T31b): implementasikan Update genre dengan penyelarasan nama ke koleksi movies.
-func (r *genreRepository) Update(context.Context, string, string) (model.Genre, error) {
-	return model.Genre{}, errors.New("genre repository Update belum diimplementasikan (T31b)")
+// Update mengubah nama satu genre lalu mengembalikan dokumen terbarunya.
+func (r *genreRepository) Update(ctx context.Context, id, name string) (model.Genre, error) {
+	filter, err := activeGenre(id)
+	if err != nil {
+		return model.Genre{}, err
+	}
+
+	var document genreDocument
+	err = r.collection.FindOneAndUpdate(
+		ctx,
+		filter,
+		bson.D{{Key: "$set", Value: bson.D{{Key: "name", Value: name}}}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&document)
+	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return model.Genre{}, fmt.Errorf("mengubah genre: %w", ErrDuplicate)
+		}
+		return model.Genre{}, translateError("mengubah genre", err)
+	}
+	return document.toModel(), nil
 }
 
-// TODO(T31b): implementasikan Delete genre dengan pengecekan pemakaian di movies.
-func (r *genreRepository) Delete(context.Context, string) error {
-	return errors.New("genre repository Delete belum diimplementasikan (T31b)")
+// BeginDelete mengunci satu genre untuk dihapus dengan mengisi deleting_at
+// secara atomik, sehingga FindByID langsung menganggapnya tidak tersedia.
+func (r *genreRepository) BeginDelete(ctx context.Context, id string) error {
+	filter, err := activeGenre(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.collection.UpdateOne(ctx, filter,
+		bson.D{{Key: "$set", Value: bson.D{{Key: "deleting_at", Value: now()}}}})
+	if err != nil {
+		return translateError("memulai hapus genre", err)
+	}
+	if result.MatchedCount == 0 {
+		return fmt.Errorf("memulai hapus genre: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// RevertDelete menghapus penanda deleting_at bila penghapusan dibatalkan.
+func (r *genreRepository) RevertDelete(ctx context.Context, id string) error {
+	genreID, err := parseID(id)
+	if err != nil {
+		return err
+	}
+
+	if _, err := r.collection.UpdateOne(
+		ctx,
+		bson.D{{Key: "_id", Value: genreID}},
+		bson.D{{Key: "$unset", Value: bson.D{{Key: "deleting_at", Value: ""}}}},
+	); err != nil {
+		return translateError("mengembalikan genre", err)
+	}
+	return nil
+}
+
+// Delete hanya menghapus selama tandanya masih berlaku. Begitu kedaluwarsa, genre
+// sudah bisa dipakai film lagi, jadi hasil pemeriksaan sebelumnya tidak sah.
+func (r *genreRepository) Delete(ctx context.Context, id string) error {
+	genreID, err := parseID(id)
+	if err != nil {
+		return err
+	}
+
+	result, err := r.collection.DeleteOne(ctx, bson.D{
+		{Key: "_id", Value: genreID},
+		{Key: "deleting_at", Value: bson.D{{Key: "$gte", Value: now().Add(-deletingTimeout)}}},
+	})
+	if err != nil {
+		return translateError("menghapus genre", err)
+	}
+	if result.DeletedCount == 0 {
+		return fmt.Errorf("menghapus genre: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// activeGenre membuat filter untuk satu genre yang tidak sedang dihapus.
+func activeGenre(id string) (bson.D, error) {
+	genreID, err := parseID(id)
+	if err != nil {
+		return nil, err
+	}
+	return bson.D{{Key: "_id", Value: genreID}, notDeleting()}, nil
+}
+
+// notDeleting juga meloloskan genre yang tanda hapusnya sudah kedaluwarsa.
+func notDeleting() bson.E {
+	expired := bson.D{{Key: "$lt", Value: now().Add(-deletingTimeout)}}
+	return bson.E{Key: "$or", Value: bson.A{
+		bson.D{{Key: "deleting_at", Value: nil}},
+		bson.D{{Key: "deleting_at", Value: expired}},
+	}}
 }

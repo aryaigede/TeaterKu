@@ -49,7 +49,7 @@ func newDocumentedApp(t *testing.T) *fiber.App {
 	Register(app, Services{
 		Health:      service.NewHealthService(nil),
 		Movie:       service.NewMovieService(nil, nil),
-		Genre:       service.NewGenreService(nil),
+		Genre:       service.NewGenreService(nil, nil),
 		Auth:        service.NewAuthService(nil, nil, nil, service.AuthConfig{JWTManager: tokens}),
 		User:        service.NewUserService(nil, nil),
 		Studio:      service.NewStudioService(),
