@@ -32,6 +32,7 @@ type Env struct {
 	// SeedAdmin hanya dipakai -role=seed, jadi boleh kosong.
 	SeedAdmin      SeedAdmin
 	AllowedOrigins []string
+	SwaggerEnabled bool
 }
 
 // SeedAdmin adalah akun admin pertama yang dibuat seeder.
@@ -108,6 +109,11 @@ func LoadEnv() (Env, error) {
 	env.AllowedOrigins, err = parseOrigins(getEnv("ALLOWED_ORIGINS", ""))
 	if err != nil {
 		problems = append(problems, err)
+	}
+
+	env.SwaggerEnabled, err = strconv.ParseBool(getEnv("SWAGGER_ENABLED", "false"))
+	if err != nil {
+		problems = append(problems, errors.New("SWAGGER_ENABLED harus true atau false"))
 	}
 
 	if len(problems) > 0 {
