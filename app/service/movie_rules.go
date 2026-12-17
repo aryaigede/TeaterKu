@@ -70,6 +70,28 @@ func patchMovie(req model.PatchMovieRequest, genre *model.GenreSummary) model.Mo
 	}
 }
 
+// undoMovieChanges mengembalikan field yang baru diubah ke nilai lamanya. Field
+// lain dibiarkan, supaya perubahan dari request lain tidak ikut hilang.
+func undoMovieChanges(before model.Movie, changes model.MovieChanges) model.MovieChanges {
+	var undo model.MovieChanges
+	if changes.Title != nil {
+		undo.Title = &before.Title
+	}
+	if changes.Description != nil {
+		undo.Description = &before.Description
+	}
+	if changes.PosterURL != nil {
+		undo.PosterURL = &before.PosterURL
+	}
+	if changes.DurationMinutes != nil {
+		undo.DurationMinutes = &before.DurationMinutes
+	}
+	if changes.Genre != nil {
+		undo.Genre = &before.Genre
+	}
+	return undo
+}
+
 // isEmptyPatch bernilai true bila tidak ada satu pun field yang dikenal.
 func isEmptyPatch(req model.PatchMovieRequest) bool {
 	return req == model.PatchMovieRequest{}

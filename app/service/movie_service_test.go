@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,9 +25,15 @@ type fakeMovies struct {
 	list    []model.Movie
 	hasMore bool
 
+	before  model.Movie // film sebelum diubah
+	undoErr error       // hasil SoftDelete dan Update kedua
+
 	created *model.Movie
 	changes *model.MovieChanges
+	updates []model.MovieChanges
 	filter  *model.MovieFilter
+	deleted bool
+	synced  []string
 }
 
 func (f *fakeMovies) Create(_ context.Context, movie model.Movie) (model.Movie, error) {
@@ -37,7 +44,9 @@ func (f *fakeMovies) Create(_ context.Context, movie model.Movie) (model.Movie, 
 }
 
 func (f *fakeMovies) FindByID(context.Context, string) (model.Movie, error) {
-	return model.Movie{ID: "film-1"}, f.err
+	movie := f.before
+	movie.ID = "film-1"
+	return movie, f.err
 }
 
 func (f *fakeMovies) FindAll(_ context.Context, filter model.MovieFilter) ([]model.Movie, bool, error) {
@@ -49,10 +58,29 @@ func (f *fakeMovies) FindAll(_ context.Context, filter model.MovieFilter) ([]mod
 
 func (f *fakeMovies) Update(_ context.Context, _ string, changes model.MovieChanges) (model.Movie, error) {
 	f.changes = &changes
-	return model.Movie{ID: "film-1"}, f.err
+	f.updates = append(f.updates, changes)
+	if len(f.updates) > 1 && f.undoErr != nil {
+		return model.Movie{}, f.undoErr
+	}
+	movie := model.Movie{ID: "film-1"}
+	if changes.Genre != nil {
+		movie.Genre = *changes.Genre
+	}
+	return movie, f.err
 }
 
-func (f *fakeMovies) SoftDelete(context.Context, string) error { return f.err }
+func (f *fakeMovies) SoftDelete(context.Context, string) error {
+	f.deleted = true
+	if f.undoErr != nil {
+		return f.undoErr
+	}
+	return f.err
+}
+
+func (f *fakeMovies) UpdateGenreName(_ context.Context, _, name string) error {
+	f.synced = append(f.synced, name)
+	return nil
+}
 
 type fakeGenres struct {
 	repository.GenreRepository
@@ -69,6 +97,27 @@ func (fakeGenres) FindByID(_ context.Context, id string) (model.Genre, error) {
 	}
 }
 
+// changingGenres meniru genre yang berubah setelah film disimpan: pembacaan
+// pertama memberi "Aksi", pembacaan berikutnya memberi name atau err.
+type changingGenres struct {
+	repository.GenreRepository
+	name  string
+	err   error
+	reads int
+}
+
+func (g *changingGenres) FindByID(_ context.Context, id string) (model.Genre, error) {
+	g.reads++
+	switch {
+	case id != "genre-1":
+		return model.Genre{ID: id, Name: "Genre lama"}, nil
+	case g.reads == 1:
+		return model.Genre{ID: id, Name: "Aksi"}, nil
+	default:
+		return model.Genre{ID: id, Name: g.name}, g.err
+	}
+}
+
 type response struct {
 	status   int
 	location string
@@ -79,10 +128,15 @@ type response struct {
 
 func call(t *testing.T, movies *fakeMovies, method, path, body string) response {
 	t.Helper()
+	return callWith(t, movies, fakeGenres{}, method, path, body)
+}
+
+func callWith(t *testing.T, movies *fakeMovies, genres repository.GenreRepository, method, path, body string) response {
+	t.Helper()
 	app := fiber.New(fiber.Config{
 		ErrorHandler: func(c *fiber.Ctx, err error) error { return helper.Fail(c, helper.ToAppError(err)) },
 	})
-	s := NewMovieService(movies, fakeGenres{})
+	s := NewMovieService(movies, genres)
 	app.Get("/movies", s.List)
 	app.Post("/movies", s.Create)
 	app.Get("/movies/:id", s.Detail)
@@ -212,5 +266,100 @@ func TestMovieListMeta(t *testing.T) {
 	got = call(t, &fakeMovies{list: page}, "GET", "/movies", "")
 	if want := (model.Meta{Limit: defaultMovieLimit}); got.Meta != want {
 		t.Errorf("halaman terakhir: dapat %+v, ingin %+v", got.Meta, want)
+	}
+}
+
+const movieWithGenre = `{"title":"Baru","duration_minutes":90,"genre_id":"genre-1"}`
+
+// Genre bisa dihapus tepat setelah findGenre. Film yang telanjur tersimpan harus
+// dibatalkan, supaya tidak menunjuk genre yang sudah tidak ada.
+func TestMovieDibatalkanBilaGenreDihapus(t *testing.T) {
+	before := model.Movie{
+		Title: "Lama", Description: "isi lama", PosterURL: "https://example.com/lama.jpg",
+		DurationMinutes: 120, Genre: model.GenreSummary{ID: "genre-lama", Name: "Genre lama"},
+	}
+	unknown := errors.New("koneksi putus ke 10.0.0.5")
+
+	tests := []struct {
+		name     string
+		genreErr error
+		undoErr  error
+		status   int
+		message  string
+	}{
+		{"genre dihapus", repository.ErrNotFound, nil, 404, "genre tidak ditemukan"},
+		{"genre gagal dibaca ulang", unknown, nil, 500, "terjadi kesalahan pada server"},
+		{"film sudah dihapus orang lain", repository.ErrNotFound, repository.ErrNotFound, 404, "genre tidak ditemukan"},
+		{"pembatalan gagal", repository.ErrNotFound, unknown, 500, "terjadi kesalahan pada server"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			send := func(method, path, body string) *fakeMovies {
+				t.Helper()
+				movies := &fakeMovies{before: before, undoErr: tt.undoErr}
+				got := callWith(t, movies, &changingGenres{err: tt.genreErr}, method, path, body)
+				if got.status != tt.status || got.Message != tt.message {
+					t.Errorf("%s dijawab %d %q, ingin %d %q", method, got.status, got.Message, tt.status, tt.message)
+				}
+				if strings.Contains(got.body, "10.0.0.5") {
+					t.Errorf("detail teknis bocor: %s", got.body)
+				}
+				return movies
+			}
+
+			if movies := send("POST", "/movies", movieWithGenre); !movies.deleted {
+				t.Error("film baru tidak dibatalkan")
+			}
+
+			movies := send("PUT", "/movies/1", movieWithGenre)
+			if len(movies.updates) != 2 {
+				t.Fatalf("PUT harus dibatalkan dengan satu perubahan lagi, dapat %d", len(movies.updates))
+			}
+			undo := movies.updates[1]
+			if undo.Description == nil || undo.PosterURL == nil || undo.DurationMinutes == nil {
+				t.Fatalf("PUT harus mengembalikan semua field: %+v", undo)
+			}
+			if *undo.Title != before.Title || *undo.Description != before.Description || *undo.PosterURL != before.PosterURL ||
+				*undo.DurationMinutes != before.DurationMinutes || *undo.Genre != before.Genre {
+				t.Errorf("PUT tidak kembali ke nilai lama: %+v", undo)
+			}
+
+			movies = send("PATCH", "/movies/1", `{"title":"Baru","genre_id":"genre-1"}`)
+			if len(movies.updates) != 2 {
+				t.Fatalf("PATCH harus dibatalkan dengan satu perubahan lagi, dapat %d", len(movies.updates))
+			}
+			undo = movies.updates[1]
+			if undo.Title == nil || *undo.Title != before.Title || undo.Genre == nil || *undo.Genre != before.Genre {
+				t.Errorf("PATCH tidak kembali ke nilai lama: %+v", undo)
+			}
+			if undo.Description != nil || undo.PosterURL != nil || undo.DurationMinutes != nil {
+				t.Errorf("field yang tidak diubah PATCH ikut ditulis: %+v", undo)
+			}
+		})
+	}
+}
+
+func TestMovieMengikutiNamaGenreTerbaru(t *testing.T) {
+	for _, tt := range []struct{ method, path string }{{"POST", "/movies"}, {"PUT", "/movies/1"}, {"PATCH", "/movies/1"}} {
+		t.Run(tt.method, func(t *testing.T) {
+			movies := &fakeMovies{}
+			got := callWith(t, movies, &changingGenres{name: "Laga"}, tt.method, tt.path, movieWithGenre)
+			if got.status >= 300 || !strings.Contains(got.body, `"name":"Laga"`) {
+				t.Errorf("respons harus memuat nama terbaru: %d %s", got.status, got.body)
+			}
+			if !slices.Equal(movies.synced, []string{"Laga"}) {
+				t.Errorf("nama yang ditulis ke film: %v", movies.synced)
+			}
+			if movies.deleted || len(movies.updates) > 1 {
+				t.Error("film tidak boleh dibatalkan hanya karena nama genre berubah")
+			}
+		})
+	}
+}
+
+func TestMoviePatchTanpaGenreTidakMembacaGenre(t *testing.T) {
+	genres := &changingGenres{}
+	if got := callWith(t, &fakeMovies{}, genres, "PATCH", "/movies/1", `{"title":"Baru"}`); got.status != 200 || genres.reads != 0 {
+		t.Errorf("dijawab %d, genre dibaca %d kali", got.status, genres.reads)
 	}
 }

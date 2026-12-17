@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -54,6 +55,9 @@ func (s *MovieService) Create(c *fiber.Ctx) error {
 	movie, err := s.movies.Create(c.UserContext(), newMovie(req, genre))
 	if err != nil {
 		return movieError(err)
+	}
+	if movie, err = s.confirmGenre(c.UserContext(), movie); err != nil {
+		return undoMovie(err, func() error { return s.movies.SoftDelete(c.UserContext(), movie.ID) })
 	}
 	location := strings.TrimRight(c.Path(), "/") + "/" + movie.ID
 	return helper.Created(c, location, "film berhasil dibuat", movie)
@@ -209,20 +213,72 @@ func (s *MovieService) Delete(c *fiber.Ctx) error {
 }
 
 func (s *MovieService) update(c *fiber.Ctx, changes model.MovieChanges) error {
-	movie, err := s.movies.Update(c.UserContext(), c.Params("id"), changes)
+	ctx, id := c.UserContext(), c.Params("id")
+	var before model.Movie
+	if changes.Genre != nil {
+		// Disimpan untuk mengembalikan film bila genrenya ternyata dihapus.
+		var err error
+		if before, err = s.movies.FindByID(ctx, id); err != nil {
+			return movieError(err)
+		}
+	}
+
+	movie, err := s.movies.Update(ctx, id, changes)
 	if err != nil {
 		return movieError(err)
 	}
+	if changes.Genre != nil {
+		if movie, err = s.confirmGenre(ctx, movie); err != nil {
+			return undoMovie(err, func() error { return s.restore(ctx, before, changes) })
+		}
+	}
 	return helper.OK(c, "film berhasil diubah", movie)
+}
+
+// confirmGenre memeriksa ulang genre setelah film tersimpan. Genre bisa dihapus
+// atau diganti nama di antara findGenre dan penyimpanan film. Pasangannya ada di
+// GenreService.deleteIfUnused dan updateAndSync.
+func (s *MovieService) confirmGenre(ctx context.Context, movie model.Movie) (model.Movie, error) {
+	genre, err := syncGenreName(ctx, s.genres, s.movies, movie.Genre)
+	if err != nil {
+		return movie, err
+	}
+	movie.Genre.Name = genre.Name
+	return movie, nil
+}
+
+// undoMovie membatalkan film yang genrenya gagal diperiksa ulang, lalu menjawab
+// dengan penyebabnya. Film yang sudah dihapus orang lain tidak perlu dibatalkan.
+func undoMovie(cause error, cancel func() error) error {
+	if err := cancel(); err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return fmt.Errorf("membatalkan film: %w", err)
+	}
+	return genreRefError(cause)
+}
+
+// restore mengembalikan field film yang baru diubah. Nama genre lamanya ikut
+// diselaraskan, karena bisa saja sudah diganti.
+func (s *MovieService) restore(ctx context.Context, before model.Movie, changes model.MovieChanges) error {
+	restored, err := s.movies.Update(ctx, before.ID, undoMovieChanges(before, changes))
+	if err != nil {
+		return err
+	}
+	_, err = s.confirmGenre(ctx, restored)
+	return err
 }
 
 // findGenre menggantikan FOREIGN KEY, yang tidak ada di MongoDB.
 func (s *MovieService) findGenre(ctx context.Context, id string) (model.GenreSummary, error) {
 	genre, err := s.genres.FindByID(ctx, id)
 	if err != nil {
-		return model.GenreSummary{}, explain(err, "genre tidak ditemukan", "format genre_id tidak valid")
+		return model.GenreSummary{}, genreRefError(err)
 	}
 	return model.GenreSummary{ID: genre.ID, Name: genre.Name}, nil
+}
+
+// genreRefError dipakai untuk genre yang dirujuk film lewat genre_id.
+func genreRefError(err error) error {
+	return explain(err, "genre tidak ditemukan", "format genre_id tidak valid")
 }
 
 func movieError(err error) error {

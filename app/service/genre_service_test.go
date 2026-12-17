@@ -23,8 +23,11 @@ type fakeGenreRepo struct {
 	created     model.Genre
 	createdName string
 	updated     model.Genre
+	renamed     []string // nama yang dibaca FindByID, satu per pemanggilan
 	err         error
+	findErr     error
 	beginErr    error
+	revertErr   error
 	reverted    bool
 	deleted     bool
 }
@@ -48,10 +51,18 @@ func (f *fakeGenreRepo) Update(_ context.Context, id, name string) (model.Genre,
 	if f.err != nil {
 		return model.Genre{}, f.err
 	}
-	if f.updated.ID != "" {
-		return f.updated, nil
+	if f.updated.ID == "" {
+		f.updated = model.Genre{ID: id, Name: name}
 	}
-	return model.Genre{ID: id, Name: name}, nil
+	return f.updated, nil
+}
+
+func (f *fakeGenreRepo) FindByID(context.Context, string) (model.Genre, error) {
+	genre := f.updated
+	if len(f.renamed) > 0 {
+		genre.Name, f.renamed = f.renamed[0], f.renamed[1:]
+	}
+	return genre, f.findErr
 }
 
 func (f *fakeGenreRepo) BeginDelete(context.Context, string) error {
@@ -60,7 +71,7 @@ func (f *fakeGenreRepo) BeginDelete(context.Context, string) error {
 
 func (f *fakeGenreRepo) RevertDelete(context.Context, string) error {
 	f.reverted = true
-	return nil
+	return f.revertErr
 }
 
 func (f *fakeGenreRepo) Delete(context.Context, string) error {
@@ -72,6 +83,7 @@ type fakeGenreMoviesRepo struct {
 	repository.MovieRepository
 	syncedID   string
 	syncedName string
+	syncCount  int
 	syncErr    error
 	inUse      bool
 	existsErr  error
@@ -80,6 +92,7 @@ type fakeGenreMoviesRepo struct {
 func (f *fakeGenreMoviesRepo) UpdateGenreName(_ context.Context, genreID, name string) error {
 	f.syncedID = genreID
 	f.syncedName = name
+	f.syncCount++
 	return f.syncErr
 }
 
@@ -183,6 +196,33 @@ func TestGenreUpdateAndSync(t *testing.T) {
 			t.Errorf("sinkronisasi film seharusnya tidak dipanggil saat update gagal")
 		}
 	})
+
+	t.Run("nama yang diganti orang lain ikut diselaraskan", func(t *testing.T) {
+		movies := &fakeGenreMoviesRepo{}
+		s := NewGenreService(&fakeGenreRepo{renamed: []string{"Drama", "Horor", "Horor"}}, movies)
+		got, err := s.updateAndSync(context.Background(), "64b7f0c2a1b2c3d4e5f60701", "Laga")
+		if err != nil || got.Name != "Horor" {
+			t.Fatalf("ingin nama terbaru Horor, dapat %+v, %v", got, err)
+		}
+		if movies.syncedName != "Horor" || movies.syncCount != 3 {
+			t.Errorf("nama terakhir di film %q setelah %d kali", movies.syncedName, movies.syncCount)
+		}
+	})
+
+	t.Run("genre yang dihapus sesudahnya tetap dianggap berhasil diganti", func(t *testing.T) {
+		s := NewGenreService(&fakeGenreRepo{findErr: repository.ErrNotFound}, &fakeGenreMoviesRepo{})
+		if got, err := s.updateAndSync(context.Background(), "64b7f0c2a1b2c3d4e5f60701", "Laga"); err != nil || got.Name != "Laga" {
+			t.Errorf("dapat %+v, %v", got, err)
+		}
+	})
+
+	t.Run("gagal membaca ulang tidak dianggap berhasil", func(t *testing.T) {
+		timeout := errors.New("timeout")
+		s := NewGenreService(&fakeGenreRepo{findErr: timeout}, &fakeGenreMoviesRepo{})
+		if _, err := s.updateAndSync(context.Background(), "64b7f0c2a1b2c3d4e5f60701", "Laga"); !errors.Is(err, timeout) {
+			t.Errorf("ingin timeout, dapat %v", err)
+		}
+	})
 }
 
 func TestGenreDeleteIfUnused(t *testing.T) {
@@ -226,6 +266,20 @@ func TestGenreDeleteIfUnused(t *testing.T) {
 		}
 		if genres.deleted || !genres.reverted {
 			t.Errorf("status tidak sesuai: deleted=%v reverted=%v", genres.deleted, genres.reverted)
+		}
+	})
+
+	t.Run("gagal mengembalikan penanda tidak disembunyikan", func(t *testing.T) {
+		revert, exists := errors.New("revert gagal"), errors.New("timeout")
+
+		s := NewGenreService(&fakeGenreRepo{revertErr: revert}, &fakeGenreMoviesRepo{inUse: true})
+		if err := s.deleteIfUnused(context.Background(), id); !errors.Is(err, revert) {
+			t.Errorf("genre dipakai: ingin error revert, dapat %v", err)
+		}
+
+		s = NewGenreService(&fakeGenreRepo{revertErr: revert}, &fakeGenreMoviesRepo{existsErr: exists})
+		if err := s.deleteIfUnused(context.Background(), id); !errors.Is(err, revert) || !errors.Is(err, exists) {
+			t.Errorf("pemeriksaan gagal: ingin kedua error, dapat %v", err)
 		}
 	})
 
@@ -321,5 +375,21 @@ func TestGenreManagementStatus(t *testing.T) {
 				t.Errorf("detail teknis bocor: %s", got.body)
 			}
 		})
+	}
+}
+
+func TestGenreCreateMenyimpanNamaRapi(t *testing.T) {
+	longest := strings.Repeat("é", maxGenreNameLength)
+	for raw, want := range map[string]string{"  Komedi ": "Komedi", " " + longest + " ": longest} {
+		genres := &fakeGenreRepo{}
+		got := callGenreRoute(t, genres, &fakeGenreMoviesRepo{}, "POST", "/genres", `{"name":"`+raw+`"}`)
+		if got.status != 201 || genres.createdName != want {
+			t.Errorf("%q dijawab %d dan disimpan sebagai %q", raw, got.status, genres.createdName)
+		}
+	}
+
+	got := callGenreRoute(t, &fakeGenreRepo{}, &fakeGenreMoviesRepo{}, "POST", "/genres", `{"name":"`+longest+`x"}`)
+	if got.status != 422 || got.Fields["name"] != "maksimal 100 karakter" {
+		t.Errorf("101 karakter dijawab %d %v", got.status, got.Fields)
 	}
 }

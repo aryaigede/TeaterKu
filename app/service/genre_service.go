@@ -157,7 +157,7 @@ func genreError(err error) error {
 }
 
 // updateAndSync mengubah nama genre lalu menyelaraskan salinannya di koleksi
-// movies lewat UpdateMany.
+// movies.
 func (s *GenreService) updateAndSync(ctx context.Context, id, name string) (model.Genre, error) {
 	updated, err := s.genres.Update(ctx, id, name)
 	if err != nil {
@@ -166,12 +166,37 @@ func (s *GenreService) updateAndSync(ctx context.Context, id, name string) (mode
 	if err := s.movies.UpdateGenreName(ctx, updated.ID, updated.Name); err != nil {
 		return model.Genre{}, err
 	}
-	return updated, nil
+
+	latest, err := syncGenreName(ctx, s.genres, s.movies, model.GenreSummary{ID: updated.ID, Name: updated.Name})
+	if errors.Is(err, repository.ErrNotFound) {
+		// Genre dihapus sesudah namanya diganti, jadi penggantian ini tetap berhasil.
+		return updated, nil
+	}
+	return latest, err
 }
 
-// deleteIfUnused mengunci genre terlebih dahulu (BeginDelete) sebelum memeriksa
-// apakah masih dipakai film aktif, sehingga tidak ada film baru yang bisa dibuat
-// dengan genre ini di celah waktu penghapusan.
+// syncGenreName dipanggil setelah written.Name tersimpan di film. Di antara
+// membaca genre dan menyimpan film, nama genre bisa sudah diganti orang lain.
+// Karena itu genre dibaca ulang, dan film diperbaiki sampai namanya sama.
+// Perulangannya berhenti sendiri: ia hanya berlanjut bila nama diganti lagi.
+func syncGenreName(
+	ctx context.Context, genres repository.GenreRepository, movies repository.MovieRepository, written model.GenreSummary,
+) (model.Genre, error) {
+	for {
+		genre, err := genres.FindByID(ctx, written.ID)
+		if err != nil || genre.Name == written.Name {
+			return genre, err
+		}
+		if err := movies.UpdateGenreName(ctx, genre.ID, genre.Name); err != nil {
+			return model.Genre{}, err
+		}
+		written.Name = genre.Name
+	}
+}
+
+// deleteIfUnused menulis tanda hapus dulu, baru memeriksa film. MovieService
+// melakukan kebalikannya: menyimpan film dulu, baru memeriksa genre. Dengan
+// urutan itu, paling tidak salah satu pihak melihat tulisan pihak lain.
 func (s *GenreService) deleteIfUnused(ctx context.Context, id string) error {
 	if err := s.genres.BeginDelete(ctx, id); err != nil {
 		return err
@@ -179,8 +204,8 @@ func (s *GenreService) deleteIfUnused(ctx context.Context, id string) error {
 
 	inUse, err := s.movies.ExistsByGenreID(ctx, id)
 	if err != nil {
-		_ = s.genres.RevertDelete(ctx, id)
-		return err
+		// Bila pembatalan juga gagal, tandanya kedaluwarsa sendiri.
+		return errors.Join(err, s.genres.RevertDelete(ctx, id))
 	}
 	if inUse {
 		if revertErr := s.genres.RevertDelete(ctx, id); revertErr != nil {
