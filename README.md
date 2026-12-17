@@ -142,8 +142,6 @@ Contoh respons:
 
 Data disimpan dalam delapan koleksi MongoDB. Kursi disimpan langsung di dalam dokumen reservasi, dan ringkasan film serta studio disalin ke jadwal supaya bisa ditampilkan tanpa menggabungkan koleksi.
 
-![ERD](docs/erd.png)
-
 ```mermaid
 erDiagram
     ROLES ||--o{ USERS : "dimiliki"
