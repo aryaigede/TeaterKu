@@ -117,12 +117,16 @@ func run(role string) error {
 
 	app := config.NewApp(env, logger)
 	route.Register(app, route.Services{
-		Health:     service.NewHealthService(db),
-		Movie:      service.NewMovieService(movies, genres),
-		Auth:       service.NewAuthService(users, tokens, roles, authCfg),
-		User:       service.NewUserService(users, roles),
-		Tokens:     jwtManager,
-		Authorizer: authorizer,
+		Health:      service.NewHealthService(db),
+		Movie:       service.NewMovieService(movies, genres),
+		Genre:       service.NewGenreService(genres),
+		Auth:        service.NewAuthService(users, tokens, roles, authCfg),
+		User:        service.NewUserService(users, roles),
+		Studio:      service.NewStudioService(),
+		Showtime:    service.NewShowtimeService(),
+		Reservation: service.NewReservationService(),
+		Tokens:      jwtManager,
+		Authorizer:  authorizer,
 	})
 	return serve(ctx, stop, app, env.AppPort, logger)
 }

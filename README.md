@@ -20,9 +20,9 @@ Pembayaran online, upload poster, dan frontend berada di luar cakupan.
 | Kelola film: tambah, lihat, ubah, hapus | Admin (lihat: publik) | Belum  |
 | Genre                                   | Admin (lihat: publik) | Belum  |
 | Register, login, refresh token, logout  | Semua                 | Kerangka |
-| Studio dan denah kursi                  | Admin                 | Belum  |
-| Jadwal tayang                           | Admin (lihat: publik) | Belum  |
-| Pesan, lihat, dan batalkan reservasi    | User                  | Belum  |
+| Studio dan denah kursi                  | Admin                 | Kerangka |
+| Jadwal tayang                           | Admin (lihat: publik) | Kerangka |
+| Pesan, lihat, dan batalkan reservasi    | User                  | Kerangka |
 | Laporan okupansi dan pendapatan         | Admin                 | Belum  |
 
 Keterangan status: **Belum** · **Kerangka** (route terdaftar, menjawab `501 Not Implemented`) · **Selesai**.
@@ -205,7 +205,7 @@ erDiagram
         date end_time
         array time_slots "unik per studio"
         int price
-        string status "scheduled, cancelled"
+        string status "scheduled, cancelling, cancelled"
         int version
         date created_at
     }

@@ -18,12 +18,16 @@ const (
 
 // Services berisi semua service dan dependensi keamanan yang dibutuhkan route.
 type Services struct {
-	Health     *service.HealthService
-	Movie      *service.MovieService
-	Auth       *service.AuthService
-	User       *service.UserService
-	Tokens     *helper.JWTManager
-	Authorizer *helper.Authorizer
+	Health      *service.HealthService
+	Movie       *service.MovieService
+	Genre       *service.GenreService
+	Auth        *service.AuthService
+	User        *service.UserService
+	Studio      *service.StudioService
+	Showtime    *service.ShowtimeService
+	Reservation *service.ReservationService
+	Tokens      *helper.JWTManager
+	Authorizer  *helper.Authorizer
 }
 
 // Register memasang semua route di bawah /api/v1.
@@ -32,7 +36,11 @@ func Register(app *fiber.App, services Services) {
 	api.Get("/health", services.Health.Check)
 	registerAuth(api, services.Auth, services.Tokens)
 	registerUser(api, services.User, services.Tokens, services.Authorizer)
+	registerGenre(api, services.Genre)
 	registerMovie(api, services.Movie, services.Tokens, services.Authorizer)
+	registerStudio(api, services.Studio)
+	registerShowtime(api, services.Showtime)
+	registerReservation(api, services.Reservation)
 }
 
 func loginLimiter() fiber.Handler {
