@@ -3,7 +3,7 @@
 Backend (REST API) untuk reservasi tiket bioskop, dibuat dengan Go, Fiber, dan MongoDB.
 
 > Tugas Kelompok UAS Praktikum Pemrograman Backend Lanjut.
-> **Status: dalam pengerjaan.** Perkembangan tiap fitur ada di tabel [Fitur](#fitur).
+> **Status: dalam pengerjaan.** Film, genre, serta login dan hak akses sudah bisa dipakai. Rinciannya ada di tabel [Fitur](#fitur).
 
 ## Tentang Proyek
 
@@ -15,17 +15,18 @@ Pembayaran online, upload poster, dan frontend berada di luar cakupan.
 
 ## Fitur
 
-| Fitur                                   | Akses                 | Status |
-| --------------------------------------- | --------------------- | ------ |
-| Kelola film: tambah, lihat, ubah, hapus | Admin (lihat: publik) | Belum  |
-| Genre                                   | Admin (lihat: publik) | Belum  |
-| Register, login, refresh token, logout  | Semua                 | Selesai |
+| Fitur                                   | Akses                 | Status   |
+| --------------------------------------- | --------------------- | -------- |
+| Register, login, refresh token, logout  | Semua                 | Selesai  |
+| Daftar user dan ubah role               | Admin                 | Selesai  |
+| Kelola film: tambah, lihat, ubah, hapus | Admin (lihat: publik) | Selesai  |
+| Kelola genre                            | Admin (lihat: publik) | Selesai  |
 | Studio dan denah kursi                  | Admin                 | Kerangka |
 | Jadwal tayang                           | Admin (lihat: publik) | Kerangka |
 | Pesan, lihat, dan batalkan reservasi    | User                  | Kerangka |
-| Laporan okupansi dan pendapatan         | Admin                 | Belum  |
+| Laporan okupansi dan pendapatan         | Admin                 | Kerangka |
 
-Keterangan status: **Belum** · **Kerangka** (route terdaftar, menjawab `501 Not Implemented`) · **Selesai**.
+**Kerangka** berarti model dan route-nya sudah ada, tetapi endpoint-nya masih menjawab `501 Not Implemented`.
 
 ## Role
 
@@ -109,26 +110,28 @@ Isi Swagger berasal dari komentar `// @...` di `app/service`. Setelah mengubahny
 
 Semua endpoint diawali `/api/v1`. Endpoint yang butuh login memakai header `Authorization: Bearer <access_token>`.
 
-| Method                   | Endpoint                                                         | Akses              |
-| ------------------------ | ---------------------------------------------------------------- | ------------------ |
-| GET                      | `/health`                                                        | Publik             |
-| POST                     | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | Publik             |
-| GET                      | `/auth/me`                                                       | Login              |
-| GET                      | `/movies`, `/movies/:id`                                         | Publik             |
-| POST, PUT, PATCH, DELETE | `/movies`, `/movies/:id`                                         | Admin              |
-| GET                      | `/genres`                                                        | Publik             |
-| POST, PUT, DELETE        | `/genres`, `/genres/:id`                                         | Admin              |
-| GET, POST                | `/studios`                                                       | Admin              |
-| GET                      | `/showtimes`                                                     | Publik             |
-| POST, PATCH, DELETE      | `/showtimes`, `/showtimes/:id`                                   | Admin              |
-| GET                      | `/showtimes/:id/seats`                                           | Login              |
-| POST                     | `/reservations`                                                  | Login              |
-| GET                      | `/reservations/mine`                                             | Login              |
-| GET                      | `/reservations/:id`                                              | Pemilik atau admin |
-| PATCH                    | `/reservations/:id`                                              | Pemilik            |
-| GET                      | `/reservations`                                                  | Admin              |
-| GET                      | `/reports/occupancy`, `/reports/revenue`                         | Admin              |
-| GET, PATCH               | `/users`, `/users/:id/role`                                      | Admin              |
+| Method                   | Endpoint                                                         | Akses              | Status   |
+| ------------------------ | ---------------------------------------------------------------- | ------------------ | -------- |
+| GET                      | `/health`                                                        | Publik             | Selesai  |
+| POST                     | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | Publik             | Selesai  |
+| GET                      | `/auth/me`                                                       | Login              | Selesai  |
+| GET, PATCH               | `/users`, `/users/:id/role`                                      | Admin              | Selesai  |
+| GET                      | `/movies`, `/movies/:id`                                         | Publik             | Selesai  |
+| POST, PUT, PATCH, DELETE | `/movies`, `/movies/:id`                                         | Admin              | Selesai  |
+| GET                      | `/genres`                                                        | Publik             | Selesai  |
+| POST, PUT, DELETE        | `/genres`, `/genres/:id`                                         | Admin              | Selesai  |
+| GET, POST                | `/studios`                                                       | Admin              | Kerangka |
+| GET                      | `/showtimes`                                                     | Publik             | Kerangka |
+| POST, PATCH, DELETE      | `/showtimes`, `/showtimes/:id`                                   | Admin              | Kerangka |
+| GET                      | `/showtimes/:id/seats`                                           | Login              | Kerangka |
+| POST                     | `/reservations`                                                  | Login              | Kerangka |
+| GET                      | `/reservations/mine`                                             | Login              | Kerangka |
+| GET                      | `/reservations/:id`                                              | Pemilik atau admin | Kerangka |
+| PATCH                    | `/reservations/:id`                                              | Pemilik            | Kerangka |
+| GET                      | `/reservations`                                                  | Admin              | Kerangka |
+| GET                      | `/reports/occupancy`, `/reports/revenue`                         | Admin              | Kerangka |
+
+Endpoint kerangka belum memeriksa login. Kolom Akses pada baris itu adalah rencananya.
 
 Contoh respons:
 
@@ -233,7 +236,9 @@ erDiagram
 
 ### Mencegah Pemesanan Ganda
 
-Memeriksa kursi lalu menyimpan reservasi dalam dua langkah tidak aman: dua permintaan bisa sama-sama lolos pemeriksaan. Karena itu penjagaannya diserahkan ke database, lewat index unik pada pasangan jadwal dan kursi yang hanya berlaku untuk reservasi aktif. Jika salah satu kursi sudah dipesan, seluruh reservasi ditolak dengan `409 Conflict`. Saat reservasi dibatalkan, kursinya otomatis bisa dipesan lagi.
+Bagian ini masih rancangan dan dibuat bersama fitur reservasi.
+
+Memeriksa kursi lalu menyimpan reservasi dalam dua langkah tidak aman: dua permintaan bisa sama-sama lolos pemeriksaan. Karena itu penjagaannya akan diserahkan ke database, lewat index unik pada pasangan jadwal dan kursi yang hanya berlaku untuk reservasi aktif. Jika salah satu kursi sudah dipesan, seluruh reservasi ditolak dengan `409 Conflict`. Saat reservasi dibatalkan, kursinya otomatis bisa dipesan lagi.
 
 ## Struktur Proyek
 
