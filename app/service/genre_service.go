@@ -23,6 +23,13 @@ func NewGenreService(genres repository.GenreRepository, movies repository.MovieR
 }
 
 // List menangani GET /genres.
+//
+// @Summary Daftar genre
+// @Tags genre
+// @Produce json
+// @Success 200 {object} model.SuccessResponse{data=[]model.Genre}
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /genres [get]
 func (s *GenreService) List(c *fiber.Ctx) error {
 	genres, err := s.genres.FindAll(c.UserContext())
 	if err != nil {
@@ -35,6 +42,24 @@ func (s *GenreService) List(c *fiber.Ctx) error {
 }
 
 // Create menangani POST /genres.
+//
+// @Summary Tambah genre
+// @Description Butuh permission genre:manage. Nama genre harus unik tanpa membedakan huruf besar-kecil.
+// @Tags genre
+// @Accept json
+// @Produce json
+// @Param body body model.GenreRequest true "Data genre"
+// @Security BearerAuth
+// @Success 201 {object} model.SuccessResponse{data=model.Genre}
+// @Header 201 {string} Location "Alamat genre yang baru dibuat"
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: JSON rusak atau isi kosong"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 409 {object} model.ErrorResponse "CONFLICT: nama genre sudah ada"
+// @Failure 415 {object} model.ErrorResponse "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json"
+// @Failure 422 {object} model.ErrorResponse "VALIDATION_ERROR: nama genre wajib diisi dan maksimal 100 karakter"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /genres [post]
 func (s *GenreService) Create(c *fiber.Ctx) error {
 	var req model.GenreRequest
 	if err := helper.ParseBody(c, &req); err != nil {
@@ -53,6 +78,25 @@ func (s *GenreService) Create(c *fiber.Ctx) error {
 }
 
 // Replace menangani PUT /genres/:id.
+//
+// @Summary Ganti nama genre
+// @Description Butuh permission genre:manage. Nama baru turut diselaraskan ke daftar film yang memakai genre ini.
+// @Tags genre
+// @Accept json
+// @Produce json
+// @Param id path string true "Id genre" example(6ad56544b40373846866ed4a)
+// @Param body body model.GenreRequest true "Nama genre baru"
+// @Security BearerAuth
+// @Success 200 {object} model.SuccessResponse{data=model.Genre}
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: JSON rusak atau format id genre tidak valid"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: genre tidak ditemukan"
+// @Failure 409 {object} model.ErrorResponse "CONFLICT: nama genre sudah ada"
+// @Failure 415 {object} model.ErrorResponse "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json"
+// @Failure 422 {object} model.ErrorResponse "VALIDATION_ERROR: nama genre wajib diisi dan maksimal 100 karakter"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /genres/{id} [put]
 func (s *GenreService) Replace(c *fiber.Ctx) error {
 	var req model.GenreRequest
 	if err := helper.ParseBody(c, &req); err != nil {
@@ -71,6 +115,21 @@ func (s *GenreService) Replace(c *fiber.Ctx) error {
 }
 
 // Delete menangani DELETE /genres/:id.
+//
+// @Summary Hapus genre
+// @Description Butuh permission genre:manage. Ditolak 409 GENRE_IN_USE jika genre masih dipakai film aktif.
+// @Tags genre
+// @Produce json
+// @Param id path string true "Id genre" example(6ad56544b40373846866ed4a)
+// @Security BearerAuth
+// @Success 204
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: format id genre tidak valid"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: genre tidak ditemukan"
+// @Failure 409 {object} model.ErrorResponse "GENRE_IN_USE: genre masih digunakan oleh film"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /genres/{id} [delete]
 func (s *GenreService) Delete(c *fiber.Ctx) error {
 	if err := s.deleteIfUnused(c.UserContext(), c.Params("id")); err != nil {
 		return genreError(err)

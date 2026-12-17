@@ -97,7 +97,15 @@ go test ./...
 
 ## Dokumentasi API
 
-Dengan `SWAGGER_ENABLED=true`, buka `/swagger/index.html` di alamat server.
+Isi `SWAGGER_ENABLED=true` di `.env`, nyalakan ulang server, lalu buka `/swagger/index.html`, misalnya <http://localhost:3000/swagger/index.html>. Dengan nilai `false`, alamat itu dijawab 404.
+
+Untuk mencoba endpoint bertanda gembok:
+
+1. Jalankan `POST /auth/login` dengan akun admin dari seeder, lalu salin `access_token`.
+2. Tekan **Authorize** dan isi `Bearer <access_token>`, termasuk kata `Bearer` dan spasinya.
+3. Ambil `id` genre dari `GET /genres` untuk mengisi `genre_id` saat menambah film.
+
+Isi Swagger berasal dari komentar `// @...` di `app/service`. Setelah mengubahnya, jalankan `go tool swag init` dan commit folder `docs/`.
 
 Semua endpoint diawali `/api/v1`. Endpoint yang butuh login memakai header `Authorization: Bearer <access_token>`.
 

@@ -29,6 +29,17 @@ const (
 	roleSeed = "seed"
 )
 
+// Keterangan umum untuk Swagger. Host sengaja tidak diisi, sehingga "Try it out"
+// memakai alamat yang sedang dibuka, baik port 3000 maupun port Docker.
+//
+// @title TeaterKu API
+// @version 1.0
+// @description Backend reservasi tiket bioskop. Endpoint bertanda gembok butuh login: ambil access_token dari POST /auth/login, tekan Authorize, lalu isi "Bearer" diikuti spasi dan token itu.
+// @BasePath /api/v1
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Isi dengan: Bearer (spasi) access_token
 func main() {
 	role := flag.String("role", roleAPI, "peran proses: api atau seed")
 	flag.Parse()
@@ -134,6 +145,9 @@ func run(role string) error {
 		Tokens:      jwtManager,
 		Authorizer:  authorizer,
 	})
+	if env.SwaggerEnabled {
+		route.RegisterSwagger(app)
+	}
 	return serve(ctx, stop, app, env.AppPort, logger)
 }
 
