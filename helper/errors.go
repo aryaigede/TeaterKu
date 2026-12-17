@@ -84,6 +84,10 @@ func ValidationFailed(fields map[string]string) *AppError {
 	}
 }
 
+func TooManyRequests(message string) *AppError {
+	return &AppError{Status: fiber.StatusTooManyRequests, Code: CodeTooManyRequests, Message: message}
+}
+
 // NotImplemented dipakai endpoint yang masih berupa kerangka.
 func NotImplemented() *AppError {
 	return &AppError{Status: fiber.StatusNotImplemented, Code: CodeNotImplemented, Message: "fitur belum tersedia"}
@@ -148,7 +152,7 @@ func fromFiberError(err *fiber.Error) *AppError {
 	case fiber.StatusUnsupportedMediaType:
 		return UnsupportedMediaType("Content-Type harus application/json")
 	case fiber.StatusTooManyRequests:
-		return &AppError{Status: err.Code, Code: CodeTooManyRequests, Message: "terlalu banyak permintaan, coba lagi nanti"}
+		return TooManyRequests("terlalu banyak permintaan, coba lagi nanti")
 	case fiber.StatusNotImplemented:
 		return NotImplemented()
 	case fiber.StatusServiceUnavailable:

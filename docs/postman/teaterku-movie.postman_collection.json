@@ -2,16 +2,64 @@
   "info": {
     "_postman_id": "dc46bb32-d4c3-4d22-b4a4-1b8181ccfcb9",
     "name": "TeaterKu - Movie",
-    "description": "Uji fitur film TeaterKu dari awal sampai akhir (tugas T21). Acuan status: RANCANGAN.md bagian 8.\n\n**Cara memakai**\n1. Jalankan MongoDB, lalu `go run . -role=seed` dan `go run .`.\n2. Import koleksi ini beserta `teaterku-local.postman_environment.json`, lalu pilih environment **TeaterKu Local** di kanan atas Postman.\n3. Isi `genreId` di environment dengan `_id` salah satu dokumen koleksi `genres` (24 karakter hex).\n4. Jalankan seluruh koleksi lewat Collection Runner, berurutan dari 01. Urutannya penting: 19–21 memakai film yang dihapus di 07, sedangkan folder C dan D memakai film dari 13 dan 14.\n\nVariabel lain diisi otomatis oleh script. Jangan menambahkannya ke environment, karena nilai environment menutupi nilai dari script.\nSetiap request juga diperiksa oleh test tingkat koleksi: tidak boleh ada respons 500.\nEndpoint film belum dijaga login (T30b), jadi tidak ada token.",
+    "description": "Uji fitur film TeaterKu dari awal sampai akhir (tugas T21). Acuan status: RANCANGAN.md bagian 8.\n\n**Cara memakai**\n1. Jalankan MongoDB, lalu `go run . -role=seed` dan `go run .`.\n2. Import koleksi ini beserta `teaterku-local.postman_environment.json`, lalu pilih environment **TeaterKu Local** di kanan atas Postman.\n3. Isi `genreId` di environment dengan `_id` salah satu dokumen koleksi `genres` (24 karakter hex).\n4. Isi `adminEmail` dan `adminPassword` sesuai `SEED_ADMIN_*` di `.env`. Jangan meng-commit isinya.\n5. Jalankan seluruh koleksi lewat Collection Runner, berurutan dari 00. Urutannya penting: 19–21 memakai film yang dihapus di 07, sedangkan folder C dan D memakai film dari 13 dan 14.\n\nVariabel lain diisi otomatis oleh script. Jangan menambahkannya ke environment, karena nilai environment menutupi nilai dari script.\nSetiap request juga diperiksa oleh test tingkat koleksi: tidak boleh ada respons 500.\nRequest 00 login sebagai admin dan tokennya dipakai otomatis. Semua request GET sengaja dikirim tanpa token, karena melihat film harus bisa tanpa login.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
+    {
+      "name": "Persiapan (00)",
+      "item": [
+        {
+          "name": "00 Login admin",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Menyimpan access token admin untuk request tambah, ubah, dan hapus. Dibatasi 5 kali per menit, jadi 429 berarti koleksi terlalu sering dijalankan."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"adminEmail dan adminPassword sudah diisi\", () => {",
+                  "  pm.expect(pm.variables.get(\"adminEmail\") || \"\").to.not.be.empty;",
+                  "  pm.expect(pm.variables.get(\"adminPassword\") || \"\").to.not.be.empty;",
+                  "});",
+                  "pm.collectionVariables.unset(\"accessToken\");",
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().data.access_token;",
+                  "pm.test(\"ada access token\", () => pm.expect(token).to.be.a(\"string\").and.not.empty);",
+                  "pm.collectionVariables.set(\"accessToken\", token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "A. Jalur sukses (01-08)",
       "item": [
         {
           "name": "01 Health",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/health",
@@ -74,6 +122,9 @@
         {
           "name": "03 List movies",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies"
@@ -101,6 +152,9 @@
         {
           "name": "04 Get movie",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies/{{movieId}}"
@@ -204,6 +258,9 @@
         {
           "name": "08 Get deleted movie",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies/{{movieId}}"
@@ -453,6 +510,9 @@
         {
           "name": "16 Id salah format",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies/abc"
@@ -607,6 +667,9 @@
         {
           "name": "22 Cari tanda kurung",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?search=(",
@@ -628,6 +691,9 @@
         {
           "name": "23 URL tidak dikenal",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/xyz"
@@ -683,6 +749,9 @@
         {
           "name": "25 Limit bukan angka",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?limit=abc"
@@ -703,6 +772,9 @@
         {
           "name": "26 Limit 0",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?limit=0"
@@ -724,6 +796,9 @@
         {
           "name": "27 Limit 101",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?limit=101"
@@ -745,6 +820,9 @@
         {
           "name": "28 Halaman pertama",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?limit=1",
@@ -770,6 +848,9 @@
         {
           "name": "29 Halaman kedua",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?limit=1&before={{nextBefore}}"
@@ -791,6 +872,9 @@
         {
           "name": "30 Before salah format",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?before=abc"
@@ -811,6 +895,9 @@
         {
           "name": "31 Filter genre",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?genre_id={{genreId}}"
@@ -833,6 +920,9 @@
         {
           "name": "32 Filter genre tanpa film",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?genre_id=000000000000000000000000",
@@ -854,6 +944,9 @@
         {
           "name": "33 Filter genre salah format",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/movies?genre_id=abc"
@@ -915,8 +1008,86 @@
           ]
         }
       ]
+    },
+    {
+      "name": "E. Hak akses (36-37)",
+      "item": [
+        {
+          "name": "36 Tambah film tanpa token",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/movies",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Ditolak sebelum isi request diperiksa, jadi 401, bukan 422."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"code UNAUTHORIZED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "37 Hapus film dengan token rusak",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "token-rusak",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/movies/{{movieId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"code UNAUTHORIZED\", () => pm.expect(pm.response.json().code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
   "event": [
     {
       "listen": "test",
@@ -951,6 +1122,10 @@
     },
     {
       "key": "nextBefore",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
       "value": ""
     }
   ]

@@ -4,14 +4,15 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/aryaigede/TeaterKu/app/service"
+	"github.com/aryaigede/TeaterKu/helper"
+	"github.com/aryaigede/TeaterKu/middleware"
 )
 
-// registerAuth memetakan URL autentikasi. Pemeriksaan login untuk /auth/me
-// dipasang di sini setelah fitur auth selesai (T30b).
-func registerAuth(api fiber.Router, auth *service.AuthService) {
+// registerAuth memetakan URL autentikasi.
+func registerAuth(api fiber.Router, auth *service.AuthService, tokens *helper.JWTManager) {
 	api.Post("/auth/register", auth.Register)
-	api.Post("/auth/login", auth.Login)
+	api.Post("/auth/login", loginLimiter(), auth.Login)
 	api.Post("/auth/refresh", auth.Refresh)
 	api.Post("/auth/logout", auth.Logout)
-	api.Get("/auth/me", auth.Me)
+	api.Get("/auth/me", middleware.RequireAuth(tokens), auth.Me)
 }

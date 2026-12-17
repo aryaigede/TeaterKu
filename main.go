@@ -18,6 +18,7 @@ import (
 	"github.com/aryaigede/TeaterKu/app/service"
 	"github.com/aryaigede/TeaterKu/config"
 	"github.com/aryaigede/TeaterKu/database"
+	"github.com/aryaigede/TeaterKu/helper"
 	"github.com/aryaigede/TeaterKu/route"
 )
 
@@ -79,8 +80,44 @@ func run(role string) error {
 		return err
 	}
 
+	users := repository.NewUserRepository(db.DB)
+	if err := users.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+	tokens := repository.NewTokenRepository(db.DB)
+	if err := tokens.EnsureIndexes(ctx); err != nil {
+		return err
+	}
+	roles := repository.NewRoleRepository(db.DB)
+
 	if role == roleSeed {
-		return seed(ctx, genres, logger)
+		return seed(ctx, seedStores{genres: genres, roles: roles, users: users}, env.SeedAdmin, logger)
+	}
+
+	jwtManager, err := helper.NewJWTManager(env.JWTSecret, env.JWTIssuer, env.JWTAccessTTL)
+	if err != nil {
+		return fmt.Errorf("inisialisasi JWT: %w", err)
+	}
+
+	roleList, err := roles.FindAll(ctx)
+	if err != nil {
+		return fmt.Errorf("memuat daftar role: %w", err)
+	}
+	if len(roleList) == 0 {
+		// Role dibaca sekali di sini, jadi seed yang dijalankan belakangan baru
+		// berlaku setelah server dinyalakan ulang.
+		logger.Warn("koleksi roles kosong, admin akan ditolak 403: jalankan -role=seed lalu nyalakan ulang server")
+	}
+	rolePerms := make(map[string][]string, len(roleList))
+	for _, r := range roleList {
+		rolePerms[r.ID] = r.Permissions
+	}
+	authorizer := helper.NewAuthorizer(rolePerms)
+
+	authCfg := service.AuthConfig{
+		JWTManager: jwtManager,
+		AccessTTL:  env.JWTAccessTTL,
+		RefreshTTL: env.JWTRefreshTTL,
 	}
 
 	app := config.NewApp(env, logger)
@@ -88,12 +125,14 @@ func run(role string) error {
 		Health:      service.NewHealthService(db),
 		Movie:       service.NewMovieService(movies, genres),
 		Genre:       service.NewGenreService(genres),
-		Auth:        service.NewAuthService(),
-		User:        service.NewUserService(),
+		Auth:        service.NewAuthService(users, tokens, roles, authCfg),
+		User:        service.NewUserService(users, roles),
 		Studio:      service.NewStudioService(),
 		Showtime:    service.NewShowtimeService(),
 		Reservation: service.NewReservationService(),
 		Report:      service.NewReportService(),
+		Tokens:      jwtManager,
+		Authorizer:  authorizer,
 	})
 	return serve(ctx, stop, app, env.AppPort, logger)
 }
