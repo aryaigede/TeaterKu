@@ -4,13 +4,13 @@ Koleksi ini menguji endpoint film dari awal sampai akhir, termasuk kasus gagal.
 
 | File | Isi |
 | --- | --- |
-| `teaterku-movie.postman_collection.json` | 35 request beserta pemeriksaannya |
-| `teaterku-local.postman_environment.json` | Alamat server (`baseUrl`) dan genre yang dipakai (`genreId`) |
+| `teaterku-movie.postman_collection.json` | 38 request beserta pemeriksaannya |
+| `teaterku-local.postman_environment.json` | Alamat server (`baseUrl`), genre yang dipakai (`genreId`), dan akun admin (`adminEmail`, `adminPassword`) |
 | `teaterku-kerangka.postman_collection.json` | Route fitur yang masih kerangka; semuanya harus menjawab 501 |
 
 ## Persiapan
 
-1. Jalankan MongoDB, isi data awal, lalu nyalakan server dari root repo:
+1. Isi `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` di `.env`, jalankan MongoDB, isi data awal, lalu nyalakan server dari root repo:
 
    ```bash
    go run . -role=seed
@@ -28,7 +28,7 @@ Koleksi ini menguji endpoint film dari awal sampai akhir, termasuk kasus gagal.
 ## Lewat Postman
 
 1. Import kedua file JSON di atas.
-2. Pilih environment **TeaterKu Local**, lalu isi `genreId` dengan id tadi (24 karakter, tanpa `ObjectId(...)`).
+2. Pilih environment **TeaterKu Local**, lalu isi `genreId` dengan id tadi (24 karakter, tanpa `ObjectId(...)`). Isi juga `adminEmail` dan `adminPassword` sesuai `SEED_ADMIN_*` di `.env`.
 3. Jalankan seluruh koleksi dengan Collection Runner, sesuai urutan.
 
 ## Lewat terminal
@@ -36,7 +36,7 @@ Koleksi ini menguji endpoint film dari awal sampai akhir, termasuk kasus gagal.
 Butuh Node.js. Jalankan dari root repo:
 
 ```bash
-npx newman run docs/postman/teaterku-movie.postman_collection.json -e docs/postman/teaterku-local.postman_environment.json --env-var "genreId=ISI_ID_GENRE"
+npx newman run docs/postman/teaterku-movie.postman_collection.json -e docs/postman/teaterku-local.postman_environment.json --env-var "genreId=ISI_ID_GENRE" --env-var "adminEmail=ISI_EMAIL" --env-var "adminPassword=ISI_PASSWORD"
 ```
 
 Hasil yang benar: kolom `failed` bernilai 0 di semua baris.
@@ -44,8 +44,9 @@ Hasil yang benar: kolom `failed` bernilai 0 di semua baris.
 ## Catatan
 
 - Jangan menjalankannya bersamaan dengan orang lain yang menambah film di database yang sama, karena pemeriksaan pagination memakai dua film terbaru.
+- Login dibatasi 5 kali per menit. Kalau request 00 menjawab 429, tunggu satu menit.
 - Film uji dihapus di akhir. Karena memakai soft delete, dokumennya tetap ada di MongoDB tetapi tidak muncul di API.
-- Sebelum meng-export ulang environment, kosongkan `genreId` dan pastikan isinya hanya `baseUrl` dan `genreId`.
+- Sebelum meng-export ulang environment, kosongkan `genreId`, `adminEmail`, dan `adminPassword`, lalu pastikan tidak ada variabel lain selain itu dan `baseUrl`.
 
 ## Koleksi kerangka
 
