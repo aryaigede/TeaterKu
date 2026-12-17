@@ -103,6 +103,11 @@ func run(role string) error {
 	if err != nil {
 		return fmt.Errorf("memuat daftar role: %w", err)
 	}
+	if len(roleList) == 0 {
+		// Role dibaca sekali di sini, jadi seed yang dijalankan belakangan baru
+		// berlaku setelah server dinyalakan ulang.
+		logger.Warn("koleksi roles kosong, admin akan ditolak 403: jalankan -role=seed lalu nyalakan ulang server")
+	}
 	rolePerms := make(map[string][]string, len(roleList))
 	for _, r := range roleList {
 		rolePerms[r.ID] = r.Permissions

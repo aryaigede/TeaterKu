@@ -19,7 +19,7 @@ Pembayaran online, upload poster, dan frontend berada di luar cakupan.
 | --------------------------------------- | --------------------- | ------ |
 | Kelola film: tambah, lihat, ubah, hapus | Admin (lihat: publik) | Belum  |
 | Genre                                   | Admin (lihat: publik) | Belum  |
-| Register, login, refresh token, logout  | Semua                 | Kerangka |
+| Register, login, refresh token, logout  | Semua                 | Selesai |
 | Studio dan denah kursi                  | Admin                 | Kerangka |
 | Jadwal tayang                           | Admin (lihat: publik) | Kerangka |
 | Pesan, lihat, dan batalkan reservasi    | User                  | Kerangka |
@@ -58,8 +58,8 @@ Hanya butuh Docker, tanpa memasang Go atau MongoDB.
 git clone https://github.com/aryaigede/TeaterKu.git
 cd TeaterKu
 cp .env.example .env      # isi JWT_SECRET dan SEED_ADMIN_*
+docker compose run --rm --build api -role=seed
 docker compose up -d --build
-docker compose run --rm api -role=seed
 curl http://localhost:8080/api/v1/health
 ```
 
@@ -75,7 +75,7 @@ go run . -role=api
 curl http://localhost:3000/api/v1/health
 ```
 
-Perintah seed mengisi data awal dan aman dijalankan berulang kali.
+Perintah seed mengisi data awal dan aman dijalankan berulang kali. Jalankan seed sebelum server: daftar role hanya dibaca saat server menyala, jadi kalau urutannya terbalik admin ditolak 403 sampai server dinyalakan ulang.
 
 ### Konfigurasi
 
