@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -34,26 +35,66 @@ func (s *GenreService) List(c *fiber.Ctx) error {
 }
 
 // Create menangani POST /genres.
-// TODO(T31b): validasi input (nama wajib diisi), simpan genre baru,
-// kembalikan 201 + header Location, atau 409 CONFLICT bila nama ganda beda
-// huruf besar-kecil (RANCANGAN bagian 5, 6.3, dan 8).
-func (s *GenreService) Create(*fiber.Ctx) error {
-	return helper.NotImplemented()
+func (s *GenreService) Create(c *fiber.Ctx) error {
+	var req model.GenreRequest
+	if err := helper.ParseBody(c, &req); err != nil {
+		return err
+	}
+	name, err := normalizeGenreName(req.Name)
+	if err != nil {
+		return err
+	}
+
+	genre, err := s.genres.Create(c.UserContext(), name)
+	if err != nil {
+		return genreError(err)
+	}
+	return helper.Created(c, genreLocation(c.Path(), genre.ID), "genre berhasil dibuat", genre)
 }
 
 // Replace menangani PUT /genres/:id.
-// TODO(T31b): validasi nama baru, tangani 400 untuk id salah format, 404 bila
-// genre tidak ditemukan, 409 CONFLICT bila nama ganda, serta sinkronkan
-// movies.genre.name lewat UpdateMany (RANCANGAN bagian 5, 6.1, 6.3, dan 8).
-func (s *GenreService) Replace(*fiber.Ctx) error {
-	return helper.NotImplemented()
+func (s *GenreService) Replace(c *fiber.Ctx) error {
+	var req model.GenreRequest
+	if err := helper.ParseBody(c, &req); err != nil {
+		return err
+	}
+	name, err := normalizeGenreName(req.Name)
+	if err != nil {
+		return err
+	}
+
+	genre, err := s.updateAndSync(c.UserContext(), c.Params("id"), name)
+	if err != nil {
+		return genreError(err)
+	}
+	return helper.OK(c, "genre berhasil diubah", genre)
 }
 
 // Delete menangani DELETE /genres/:id.
-// TODO(T31b): tangani 400 untuk id salah format, 404 bila tidak ada, dan tolak
-// 409 GENRE_IN_USE jika genre masih dipakai film (RANCANGAN bagian 5, 6.3, 8).
-func (s *GenreService) Delete(*fiber.Ctx) error {
-	return helper.NotImplemented()
+func (s *GenreService) Delete(c *fiber.Ctx) error {
+	if err := s.deleteIfUnused(c.UserContext(), c.Params("id")); err != nil {
+		return genreError(err)
+	}
+	return helper.NoContent(c)
+}
+
+// genreError menerjemahkan error repository menjadi AppError dengan pesan yang
+// jelas, sementara AppError yang sudah jadi (mis. GENRE_IN_USE) atau error
+// tak dikenal diteruskan apa adanya.
+func genreError(err error) error {
+	var result *helper.AppError
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
+		result = helper.NotFound("genre tidak ditemukan")
+	case errors.Is(err, repository.ErrInvalidID):
+		result = helper.BadRequest("format id genre tidak valid")
+	case errors.Is(err, repository.ErrDuplicate):
+		result = helper.Conflict(helper.CodeConflict, "nama genre sudah ada")
+	default:
+		return err
+	}
+	result.Err = err
+	return result
 }
 
 // updateAndSync mengubah nama genre lalu menyelaraskan salinannya di koleksi

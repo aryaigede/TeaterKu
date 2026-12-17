@@ -19,16 +19,29 @@ import (
 
 type fakeGenreRepo struct {
 	repository.GenreRepository
-	genres   []model.Genre
-	updated  model.Genre
-	err      error
-	beginErr error
-	reverted bool
-	deleted  bool
+	genres      []model.Genre
+	created     model.Genre
+	createdName string
+	updated     model.Genre
+	err         error
+	beginErr    error
+	reverted    bool
+	deleted     bool
 }
 
 func (f *fakeGenreRepo) FindAll(context.Context) ([]model.Genre, error) {
 	return f.genres, f.err
+}
+
+func (f *fakeGenreRepo) Create(_ context.Context, name string) (model.Genre, error) {
+	f.createdName = name
+	if f.err != nil {
+		return model.Genre{}, f.err
+	}
+	if f.created.ID != "" {
+		return f.created, nil
+	}
+	return model.Genre{ID: "genre-1", Name: name}, nil
 }
 
 func (f *fakeGenreRepo) Update(_ context.Context, id, name string) (model.Genre, error) {
@@ -228,4 +241,85 @@ func TestGenreDeleteIfUnused(t *testing.T) {
 			t.Errorf("seharusnya tidak Delete maupun Revert saat BeginDelete gagal")
 		}
 	})
+}
+
+func callGenreRoute(t *testing.T, genres *fakeGenreRepo, movies *fakeGenreMoviesRepo, method, path, body string) response {
+	t.Helper()
+	app := fiber.New(fiber.Config{
+		ErrorHandler: func(c *fiber.Ctx, err error) error { return helper.Fail(c, helper.ToAppError(err)) },
+	})
+	s := NewGenreService(genres, movies)
+	app.Get("/genres", s.List)
+	app.Post("/genres", s.Create)
+	app.Put("/genres/:id", s.Replace)
+	app.Delete("/genres/:id", s.Delete)
+
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := response{status: res.StatusCode, location: res.Header.Get("Location"), body: string(raw)}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("%v: %s", err, raw)
+		}
+	}
+	return got
+}
+
+func TestGenreManagementStatus(t *testing.T) {
+	unknown := errors.New("koneksi putus ke 10.0.0.5")
+
+	tests := []struct {
+		name     string
+		method   string
+		path     string
+		body     string
+		genres   fakeGenreRepo
+		movies   fakeGenreMoviesRepo
+		status   int
+		code     string
+		location string
+	}{
+		{"POST valid 201 dan Location", "POST", "/genres", `{"name":"  Komedi  "}`, fakeGenreRepo{}, fakeGenreMoviesRepo{}, 201, "", "/genres/genre-1"},
+		{"POST JSON rusak 400", "POST", "/genres", `{`, fakeGenreRepo{}, fakeGenreMoviesRepo{}, 400, helper.CodeBadRequest, ""},
+		{"POST nama kosong 422", "POST", "/genres", `{"name":"   "}`, fakeGenreRepo{}, fakeGenreMoviesRepo{}, 422, helper.CodeValidation, ""},
+		{"POST nama ganda 409 CONFLICT", "POST", "/genres", `{"name":"komedi"}`, fakeGenreRepo{err: repository.ErrDuplicate}, fakeGenreMoviesRepo{}, 409, helper.CodeConflict, ""},
+		{"POST error database 500 tanpa detail", "POST", "/genres", `{"name":"Komedi"}`, fakeGenreRepo{err: unknown}, fakeGenreMoviesRepo{}, 500, helper.CodeInternal, ""},
+
+		{"PUT valid 200", "PUT", "/genres/1", `{"name":"  Laga  "}`, fakeGenreRepo{}, fakeGenreMoviesRepo{}, 200, "", ""},
+		{"PUT id salah format 400", "PUT", "/genres/salah", `{"name":"Laga"}`, fakeGenreRepo{err: repository.ErrInvalidID}, fakeGenreMoviesRepo{}, 400, helper.CodeBadRequest, ""},
+		{"PUT tidak ada 404", "PUT", "/genres/1", `{"name":"Laga"}`, fakeGenreRepo{err: repository.ErrNotFound}, fakeGenreMoviesRepo{}, 404, helper.CodeNotFound, ""},
+		{"PUT nama ganda 409 CONFLICT", "PUT", "/genres/1", `{"name":"drama"}`, fakeGenreRepo{err: repository.ErrDuplicate}, fakeGenreMoviesRepo{}, 409, helper.CodeConflict, ""},
+
+		{"DELETE valid 204", "DELETE", "/genres/1", "", fakeGenreRepo{}, fakeGenreMoviesRepo{}, 204, "", ""},
+		{"DELETE id salah format 400", "DELETE", "/genres/salah", "", fakeGenreRepo{beginErr: repository.ErrInvalidID}, fakeGenreMoviesRepo{}, 400, helper.CodeBadRequest, ""},
+		{"DELETE tidak ada 404", "DELETE", "/genres/1", "", fakeGenreRepo{beginErr: repository.ErrNotFound}, fakeGenreMoviesRepo{}, 404, helper.CodeNotFound, ""},
+		{"DELETE dipakai film 409 GENRE_IN_USE", "DELETE", "/genres/1", "", fakeGenreRepo{}, fakeGenreMoviesRepo{inUse: true}, 409, helper.CodeGenreInUse, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := callGenreRoute(t, &tt.genres, &tt.movies, tt.method, tt.path, tt.body)
+			if got.status != tt.status {
+				t.Fatalf("dapat status %d %s, ingin %d", got.status, got.body, tt.status)
+			}
+			if tt.code != "" && got.Code != tt.code {
+				t.Errorf("dapat kode %q, ingin %q (body=%s)", got.Code, tt.code, got.body)
+			}
+			if tt.location != "" && got.location != tt.location {
+				t.Errorf("Location salah: dapat %q, ingin %q", got.location, tt.location)
+			}
+			if strings.Contains(got.body, "10.0.0.5") {
+				t.Errorf("detail teknis bocor: %s", got.body)
+			}
+		})
+	}
 }
