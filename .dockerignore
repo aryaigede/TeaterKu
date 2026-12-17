@@ -1,0 +1,26 @@
+# Rahasia tidak boleh ikut masuk image. Nilainya diberikan saat container
+# berjalan lewat env_file di docker-compose.yml.
+.env
+.env.*
+
+# Riwayat Git, log, dan hasil build lokal
+.git
+logs/
+*.log
+coverage.out
+*.test
+*.exe
+/TeaterKu
+/bin/
+/tmp/
+
+# Tidak dibutuhkan untuk build binary
+tests/
+docs/postman/
+*.md
+.claude/
+.vscode/
+.idea/
+Dockerfile
+.dockerignore
+docker-compose.yml

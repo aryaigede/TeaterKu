@@ -1,0 +1,42 @@
+# Menjalankan TeaterKu beserta MongoDB.
+#   docker compose up -d --build
+#   docker compose run --rm api -role=seed
+#   curl http://localhost:8080/api/v1/health
+
+services:
+  api:
+    build: .
+    image: teaterku-api
+    restart: unless-stopped
+    # Isi .env (JWT_SECRET dan lainnya) dibaca saat container berjalan,
+    # tidak disalin ke dalam image.
+    env_file: .env
+    environment:
+      # Nilai di sini menimpa .env: di dalam jaringan compose, MongoDB
+      # dihubungi lewat nama service, bukan localhost.
+      MONGO_URI: mongodb://mongo:27017
+      APP_PORT: "3000"
+    ports:
+      - "8080:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:9.0
+    restart: unless-stopped
+    # Port 27017 sengaja tidak dibuka ke laptop supaya tidak bentrok dengan
+    # MongoDB lokal dan tidak bisa diakses dari luar.
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  # Data film dan lainnya tetap ada setelah docker compose down.
+  # Hanya docker compose down -v yang menghapusnya.
+  mongo-data:

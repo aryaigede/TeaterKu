@@ -19,14 +19,26 @@ const minJWTSecretLength = 32
 
 // Env berisi konfigurasi yang sudah diperiksa dan siap dipakai.
 type Env struct {
-	AppPort        int
-	Location       *time.Location
-	LogLevel       slog.Level
-	MongoURI       string
-	MongoDatabase  string
-	MongoMaxPool   uint64
-	JWTSecret      string
+	AppPort       int
+	Location      *time.Location
+	LogLevel      slog.Level
+	MongoURI      string
+	MongoDatabase string
+	MongoMaxPool  uint64
+	JWTSecret     string
+	JWTIssuer     string
+	JWTAccessTTL  time.Duration
+	JWTRefreshTTL time.Duration
+	// SeedAdmin hanya dipakai -role=seed, jadi boleh kosong.
+	SeedAdmin      SeedAdmin
 	AllowedOrigins []string
+}
+
+// SeedAdmin adalah akun admin pertama yang dibuat seeder.
+type SeedAdmin struct {
+	Username string
+	Email    string
+	Password string
 }
 
 // LoadEnv membaca .env (kalau ada) lalu environment variable. Variabel yang
@@ -70,6 +82,29 @@ func LoadEnv() (Env, error) {
 			"JWT_SECRET minimal %d karakter acak, buat dengan: openssl rand -hex 32", minJWTSecretLength))
 	}
 
+	env.JWTIssuer = getEnv("JWT_ISSUER", "teaterku")
+
+	// Batas atas mencegah salah ketik membuat token berlaku sangat lama.
+	accessMinutes, err := getInt("JWT_ACCESS_TTL_MINUTES", 15, 1440)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	env.JWTAccessTTL = time.Duration(accessMinutes) * time.Minute
+
+	refreshDays, err := getInt("JWT_REFRESH_TTL_DAYS", 7, 90)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	env.JWTRefreshTTL = time.Duration(refreshDays) * 24 * time.Hour
+
+	env.SeedAdmin = SeedAdmin{
+		Username: getEnv("SEED_ADMIN_USERNAME", "admin"),
+		Email:    getEnv("SEED_ADMIN_EMAIL", ""),
+		// Password tidak dipangkas spasinya, supaya sama persis dengan yang
+		// nanti diketik saat login.
+		Password: os.Getenv("SEED_ADMIN_PASSWORD"),
+	}
+
 	env.AllowedOrigins, err = parseOrigins(getEnv("ALLOWED_ORIGINS", ""))
 	if err != nil {
 		problems = append(problems, err)
@@ -87,6 +122,15 @@ func getEnv(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// getInt membaca angka 1 sampai limit.
+func getInt(key string, fallback, limit int) (int, error) {
+	value, err := strconv.Atoi(getEnv(key, strconv.Itoa(fallback)))
+	if err != nil || value < 1 || value > limit {
+		return 0, fmt.Errorf("%s harus angka 1 sampai %d", key, limit)
+	}
+	return value, nil
 }
 
 // parseOrigins memecah daftar origin yang dipisah koma. Formatnya diperiksa di
