@@ -1,7 +1,10 @@
-# Menjalankan TeaterKu beserta MongoDB.
+# Menjalankan TeaterKu beserta MongoDB. Salin .env.example ke .env lebih dulu.
+#   docker compose run --rm --build api -role=seed
 #   docker compose up -d --build
-#   docker compose run --rm api -role=seed
 #   curl http://localhost:8080/api/v1/health
+#
+# Seed dijalankan sebelum server karena daftar role hanya dibaca saat server
+# menyala. Kalau terbalik: docker compose restart api
 
 services:
   api:
