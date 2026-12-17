@@ -4,17 +4,20 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aryaigede/TeaterKu/app/model"
 	"github.com/aryaigede/TeaterKu/helper"
 )
 
 const (
-	defaultRoleName  = "user"
-	maxPasswordBytes = 72
-	refreshTokenLen  = 32
+	defaultRoleName   = "user"
+	minUsernameLength = 3
+	maxPasswordBytes  = 72
+	refreshTokenLen   = 32
 )
 
 func newRegistrationUser(req model.RegisterRequest, passwordHash string) model.User {
@@ -27,11 +30,19 @@ func newRegistrationUser(req model.RegisterRequest, passwordHash string) model.U
 	}
 }
 
-func validatePasswordBytes(password string) error {
-	if len(password) > maxPasswordBytes {
-		return helper.ValidationFailed(map[string]string{
-			"password": "maksimal 72 byte",
-		})
+// validateRegistration memeriksa aturan yang tidak bisa dijaga tag validate:
+// panjang username dihitung setelah spasi di tepinya dibuang, karena yang
+// disimpan adalah hasil itu, dan password dibatasi dalam byte oleh bcrypt.
+func validateRegistration(req model.RegisterRequest) error {
+	fields := make(map[string]string)
+	if utf8.RuneCountInString(strings.TrimSpace(req.Username)) < minUsernameLength {
+		fields["username"] = fmt.Sprintf("minimal %d karakter", minUsernameLength)
+	}
+	if len(req.Password) > maxPasswordBytes {
+		fields["password"] = fmt.Sprintf("maksimal %d byte", maxPasswordBytes)
+	}
+	if len(fields) > 0 {
+		return helper.ValidationFailed(fields)
 	}
 	return nil
 }

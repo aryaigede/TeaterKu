@@ -59,7 +59,7 @@ func (s *AuthService) Register(c *fiber.Ctx) error {
 	if err := helper.ParseBody(c, &req); err != nil {
 		return err
 	}
-	if err := validatePasswordBytes(req.Password); err != nil {
+	if err := validateRegistration(req); err != nil {
 		return err
 	}
 
