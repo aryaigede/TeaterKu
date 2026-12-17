@@ -14,10 +14,5 @@ func registerAuth(api fiber.Router, auth *service.AuthService, tokens *helper.JW
 	api.Post("/auth/login", loginLimiter(), auth.Login)
 	api.Post("/auth/refresh", auth.Refresh)
 	api.Post("/auth/logout", auth.Logout)
-
-	if tokens != nil {
-		api.Get("/auth/me", middleware.RequireAuth(tokens), auth.Me)
-		return
-	}
-	api.Get("/auth/me", auth.Me)
+	api.Get("/auth/me", middleware.RequireAuth(tokens), auth.Me)
 }

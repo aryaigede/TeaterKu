@@ -1,10 +1,9 @@
 package route
 
 import (
-	"bytes"
 	"io"
-	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,82 +14,147 @@ import (
 	"github.com/aryaigede/TeaterKu/helper"
 )
 
-func TestProtectedMovieAndAuthRoutes(t *testing.T) {
+// newSecuredApp merakit semua route dengan role uji "lengkap" yang punya semua
+// permission, dan satu role "tanpa <permission>" untuk setiap permission.
+func newSecuredApp(t *testing.T) (*fiber.App, *helper.JWTManager) {
+	t.Helper()
 	tokens, err := helper.NewJWTManager("0123456789abcdef0123456789abcdef", "teaterku", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	authorizer := helper.NewAuthorizer(map[string][]string{
-		"admin": {helper.PermMovieManage, helper.PermUserList, helper.PermRoleAssign},
-		"user":  {},
-	})
-	userToken, err := tokens.GenerateAccessToken("65f000000000000000000001", "user")
-	if err != nil {
-		t.Fatal(err)
+	all := []string{
+		helper.PermGenreManage, helper.PermMovieManage, helper.PermStudioManage,
+		helper.PermShowtimeManage, helper.PermReservationReadAny, helper.PermReportRead,
+		helper.PermUserList, helper.PermRoleAssign,
+	}
+	roles := map[string][]string{"lengkap": all}
+	for _, missing := range all {
+		roles["tanpa "+missing] = slices.DeleteFunc(slices.Clone(all), func(p string) bool { return p == missing })
 	}
 
 	app := fiber.New(fiber.Config{
-		ErrorHandler: func(c *fiber.Ctx, err error) error {
-			return helper.Fail(c, helper.ToAppError(err))
-		},
+		ErrorHandler: func(c *fiber.Ctx, err error) error { return helper.Fail(c, helper.ToAppError(err)) },
 	})
+	// Repository-nya nil, jadi request yang lolos penjagaan harus berhenti di
+	// validasi sebelum menyentuh database.
 	Register(app, Services{
+		Movie:      service.NewMovieService(nil, nil),
 		Auth:       service.NewAuthService(nil, nil, nil, service.AuthConfig{JWTManager: tokens, AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour}),
 		User:       service.NewUserService(nil, nil),
 		Tokens:     tokens,
-		Authorizer: authorizer,
+		Authorizer: helper.NewAuthorizer(roles),
 	})
+	return app, tokens
+}
 
-	// /auth/me tanpa token -> 401
-	resMe, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resMe.Body.Close()
-	if resMe.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("GET /auth/me tanpa token = %d, ingin 401", resMe.StatusCode)
-	}
-
-	// POST /movies tanpa token -> 401, role user -> 403
-	reqNoToken := httptest.NewRequest(http.MethodPost, "/api/v1/movies", bytes.NewBufferString(`{}`))
-	reqNoToken.Header.Set("Content-Type", "application/json")
-	resNoToken, err := app.Test(reqNoToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resNoToken.Body.Close()
-	if resNoToken.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("POST /movies tanpa token = %d, ingin 401", resNoToken.StatusCode)
-	}
-
-	reqUser := httptest.NewRequest(http.MethodPost, "/api/v1/movies", bytes.NewBufferString(`{}`))
-	reqUser.Header.Set("Content-Type", "application/json")
-	reqUser.Header.Set("Authorization", "Bearer "+userToken)
-	resUser, err := app.Test(reqUser)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resUser.Body.Close()
-	if resUser.StatusCode != http.StatusForbidden {
-		t.Fatalf("POST /movies role user = %d, ingin 403", resUser.StatusCode)
-	}
-
-	// Rate limit login: 5x boleh lewat ke service (bukan 429), ke-6 harus 429.
-	for i := 1; i <= 6; i++ {
-		reqLogin := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{}`))
-		reqLogin.Header.Set("Content-Type", "application/json")
-		resLogin, err := app.Test(reqLogin)
+// requestStatus mengirim request JSON dan mengembalikan statusnya. role kosong
+// berarti tanpa token.
+func requestStatus(t *testing.T, app *fiber.App, tokens *helper.JWTManager, method, path, body, role string) int {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if role != "" {
+		token, err := tokens.GenerateAccessToken("65f000000000000000000001", role)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _ = io.ReadAll(resLogin.Body)
-		_ = resLogin.Body.Close()
-		if i <= 5 && resLogin.StatusCode == http.StatusTooManyRequests {
-			t.Fatalf("login ke-%d tidak boleh kena rate limit", i)
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	return res.StatusCode
+}
+
+// TestRouteDijagaPermission memastikan tiap route menuntut permission yang
+// tepat: role yang punya semua permission kecuali yang satu itu tetap ditolak.
+func TestRouteDijagaPermission(t *testing.T) {
+	app, tokens := newSecuredApp(t)
+	const movie = "/api/v1/movies/64b7f0c2a1b2c3d4e5f60718"
+	tests := []struct {
+		method, path, permission string
+		// passed adalah status dari service setelah penjagaan dilewati. Nol
+		// berarti tidak diuji di sini karena langsung butuh database.
+		passed int
+	}{
+		{"POST", "/api/v1/movies", helper.PermMovieManage, 422},
+		{"PUT", movie, helper.PermMovieManage, 422},
+		{"PATCH", movie, helper.PermMovieManage, 400},
+		{"DELETE", movie, helper.PermMovieManage, 0},
+		{"GET", "/api/v1/users?limit=abc", helper.PermUserList, 400},
+		{"PATCH", "/api/v1/users/64b7f0c2a1b2c3d4e5f60718/role", helper.PermRoleAssign, 422},
+	}
+	for _, tt := range tests {
+		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+			if got := requestStatus(t, app, tokens, tt.method, tt.path, "{}", ""); got != 401 {
+				t.Errorf("tanpa token: dapat %d, ingin 401", got)
+			}
+			if got := requestStatus(t, app, tokens, tt.method, tt.path, "{}", "tanpa "+tt.permission); got != 403 {
+				t.Errorf("tanpa permission %s: dapat %d, ingin 403", tt.permission, got)
+			}
+			if tt.passed == 0 {
+				return
+			}
+			if got := requestStatus(t, app, tokens, tt.method, tt.path, "{}", "lengkap"); got != tt.passed {
+				t.Errorf("dengan permission: dapat %d, ingin %d", got, tt.passed)
+			}
+		})
+	}
+}
+
+func TestMeButuhLogin(t *testing.T) {
+	app, tokens := newSecuredApp(t)
+	if got := requestStatus(t, app, tokens, "GET", "/api/v1/auth/me", "", ""); got != 401 {
+		t.Errorf("dapat %d, ingin 401", got)
+	}
+}
+
+// TestRouteTidakTerbukaTanpaTokens meniru main.go yang lupa mengisi Tokens dan
+// Authorizer. Route yang dijaga tidak boleh ikut terbuka.
+func TestRouteTidakTerbukaTanpaTokens(t *testing.T) {
+	app := fiber.New(fiber.Config{
+		ErrorHandler: func(c *fiber.Ctx, err error) error { return helper.Fail(c, helper.ToAppError(err)) },
+	})
+	Register(app, Services{Movie: service.NewMovieService(nil, nil), User: service.NewUserService(nil, nil)})
+
+	for _, tt := range []struct{ method, path string }{
+		{"POST", "/api/v1/movies"},
+		{"GET", "/api/v1/users?limit=abc"},
+		{"PATCH", "/api/v1/users/64b7f0c2a1b2c3d4e5f60718/role"},
+	} {
+		if got := requestStatus(t, app, nil, tt.method, tt.path, "{}", ""); got != 401 {
+			t.Errorf("%s %s: dapat %d, ingin 401", tt.method, tt.path, got)
 		}
-		if i == 6 && resLogin.StatusCode != http.StatusTooManyRequests {
-			t.Fatalf("login ke-6 harus 429, dapat %d", resLogin.StatusCode)
+	}
+}
+
+func TestLoginDibatasiLimaKaliPerMenit(t *testing.T) {
+	app, _ := newSecuredApp(t)
+	login := func() (int, string, string) {
+		req := httptest.NewRequest("POST", "/api/v1/auth/login", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
 		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, res.Header.Get("Retry-After"), string(body)
+	}
+
+	for i := 1; i <= 5; i++ {
+		if status, _, body := login(); status != 422 {
+			t.Fatalf("login ke-%d harus sampai ke service (422), dapat %d %s", i, status, body)
+		}
+	}
+	status, retryAfter, body := login()
+	if status != 429 || retryAfter == "" || !strings.Contains(body, helper.CodeTooManyRequests) {
+		t.Errorf("login ke-6: dapat %d, Retry-After %q, %s; ingin 429", status, retryAfter, body)
 	}
 }
 

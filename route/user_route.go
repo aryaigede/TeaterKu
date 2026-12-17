@@ -11,19 +11,10 @@ import (
 // registerUser memetakan URL pengelolaan pengguna dengan permission user:list
 // dan role:assign.
 func registerUser(api fiber.Router, users *service.UserService, tokens *helper.JWTManager, authorizer *helper.Authorizer) {
-	if tokens != nil && authorizer != nil {
-		api.Get("/users",
-			middleware.RequireAuth(tokens),
-			middleware.RequirePermission(authorizer, helper.PermUserList),
-			users.List,
-		)
-		api.Patch("/users/:id/role",
-			middleware.RequireAuth(tokens),
-			middleware.RequirePermission(authorizer, helper.PermRoleAssign),
-			users.ChangeRole,
-		)
-		return
-	}
-	api.Get("/users", users.List)
-	api.Patch("/users/:id/role", users.ChangeRole)
+	login := middleware.RequireAuth(tokens)
+	canList := middleware.RequirePermission(authorizer, helper.PermUserList)
+	canAssign := middleware.RequirePermission(authorizer, helper.PermRoleAssign)
+
+	api.Get("/users", login, canList, users.List)
+	api.Patch("/users/:id/role", login, canAssign, users.ChangeRole)
 }
