@@ -23,6 +23,24 @@ func NewMovieService(movies repository.MovieRepository, genres repository.GenreR
 }
 
 // Create menangani POST /movies.
+//
+// @Summary Tambah film
+// @Description Butuh permission movie:manage. Ambil genre_id dari GET /genres.
+// @Tags film
+// @Accept json
+// @Produce json
+// @Param body body model.MovieRequest true "Data film"
+// @Security BearerAuth
+// @Success 201 {object} model.SuccessResponse{data=model.Movie}
+// @Header 201 {string} Location "Alamat film yang baru dibuat"
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: JSON rusak atau format genre_id salah"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: genre tidak ditemukan"
+// @Failure 415 {object} model.ErrorResponse "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json"
+// @Failure 422 {object} model.ErrorResponse "VALIDATION_ERROR: aturan film dilanggar, rinciannya di fields"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /movies [post]
 func (s *MovieService) Create(c *fiber.Ctx) error {
 	var req model.MovieRequest
 	if err := helper.ParseBody(c, &req); err != nil {
@@ -42,6 +60,20 @@ func (s *MovieService) Create(c *fiber.Ctx) error {
 }
 
 // List menangani GET /movies.
+//
+// @Summary Daftar film
+// @Description Diurutkan dari film terbaru. Untuk halaman berikutnya, kirim meta.next_before sebagai before.
+// @Tags film
+// @Produce json
+// @Param search query string false "Kata kunci judul"
+// @Param genre_id query string false "Hanya film dengan genre ini"
+// @Param before query string false "Id film terakhir di halaman sebelumnya"
+// @Param limit query int false "Jumlah film per halaman" minimum(1) maximum(100) default(10)
+// @Success 200 {object} model.ListResponse{data=[]model.Movie}
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: limit bukan angka, atau format genre_id atau before salah"
+// @Failure 422 {object} model.ErrorResponse "VALIDATION_ERROR: limit di luar 1 sampai 100"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /movies [get]
 func (s *MovieService) List(c *fiber.Ctx) error {
 	limit, err := parseMovieLimit(c.Query("limit"))
 	if err != nil {
@@ -66,6 +98,16 @@ func (s *MovieService) List(c *fiber.Ctx) error {
 }
 
 // Detail menangani GET /movies/:id.
+//
+// @Summary Detail film
+// @Tags film
+// @Produce json
+// @Param id path string true "Id film" example(6ad56544b40373846866ed4a)
+// @Success 200 {object} model.SuccessResponse{data=model.Movie}
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: format id salah"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: film tidak ditemukan atau sudah dihapus"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /movies/{id} [get]
 func (s *MovieService) Detail(c *fiber.Ctx) error {
 	movie, err := s.movies.FindByID(c.UserContext(), c.Params("id"))
 	if err != nil {
@@ -75,6 +117,24 @@ func (s *MovieService) Detail(c *fiber.Ctx) error {
 }
 
 // Replace menangani PUT /movies/:id.
+//
+// @Summary Ganti seluruh data film
+// @Description Butuh permission movie:manage. Field opsional yang tidak dikirim akan dikosongkan.
+// @Tags film
+// @Accept json
+// @Produce json
+// @Param id path string true "Id film" example(6ad56544b40373846866ed4a)
+// @Param body body model.MovieRequest true "Data film lengkap"
+// @Security BearerAuth
+// @Success 200 {object} model.SuccessResponse{data=model.Movie}
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: JSON rusak atau format id salah"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: film atau genre tidak ditemukan"
+// @Failure 415 {object} model.ErrorResponse "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json"
+// @Failure 422 {object} model.ErrorResponse "VALIDATION_ERROR: aturan film dilanggar, rinciannya di fields"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /movies/{id} [put]
 func (s *MovieService) Replace(c *fiber.Ctx) error {
 	var req model.MovieRequest
 	if err := helper.ParseBody(c, &req); err != nil {
@@ -88,6 +148,24 @@ func (s *MovieService) Replace(c *fiber.Ctx) error {
 }
 
 // Patch menangani PATCH /movies/:id.
+//
+// @Summary Ubah sebagian data film
+// @Description Butuh permission movie:manage. Kirim hanya field yang ingin diubah, hapus sisanya dari contoh.
+// @Tags film
+// @Accept json
+// @Produce json
+// @Param id path string true "Id film" example(6ad56544b40373846866ed4a)
+// @Param body body model.PatchMovieRequest true "Field yang diubah"
+// @Security BearerAuth
+// @Success 200 {object} model.SuccessResponse{data=model.Movie}
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: JSON rusak, format id salah, atau tidak ada data yang diubah"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: film atau genre tidak ditemukan"
+// @Failure 415 {object} model.ErrorResponse "UNSUPPORTED_MEDIA_TYPE: Content-Type bukan application/json"
+// @Failure 422 {object} model.ErrorResponse "VALIDATION_ERROR: aturan film dilanggar, rinciannya di fields"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /movies/{id} [patch]
 func (s *MovieService) Patch(c *fiber.Ctx) error {
 	var req model.PatchMovieRequest
 	if err := helper.ParseBody(c, &req); err != nil {
@@ -109,6 +187,20 @@ func (s *MovieService) Patch(c *fiber.Ctx) error {
 }
 
 // Delete menangani DELETE /movies/:id.
+//
+// @Summary Hapus film
+// @Description Butuh permission movie:manage. Film disembunyikan (soft delete), jadwal dan reservasi lama tetap ada.
+// @Tags film
+// @Produce json
+// @Param id path string true "Id film" example(6ad56544b40373846866ed4a)
+// @Security BearerAuth
+// @Success 204 "Berhasil dihapus, tanpa isi"
+// @Failure 400 {object} model.ErrorResponse "BAD_REQUEST: format id salah"
+// @Failure 401 {object} model.ErrorResponse "UNAUTHORIZED: belum login, atau token salah atau kedaluwarsa"
+// @Failure 403 {object} model.ErrorResponse "FORBIDDEN: tidak punya izin"
+// @Failure 404 {object} model.ErrorResponse "NOT_FOUND: film tidak ditemukan atau sudah dihapus"
+// @Failure 500 {object} model.ErrorResponse "INTERNAL_ERROR: kesalahan server"
+// @Router /movies/{id} [delete]
 func (s *MovieService) Delete(c *fiber.Ctx) error {
 	if err := s.movies.SoftDelete(c.UserContext(), c.Params("id")); err != nil {
 		return movieError(err)

@@ -29,6 +29,13 @@ func NewHealthService(database Pinger) *HealthService {
 }
 
 // Check menangani GET /health.
+//
+// @Summary Kondisi server dan database
+// @Tags sistem
+// @Produce json
+// @Success 200 {object} model.SuccessResponse{data=model.HealthResponse}
+// @Failure 503 {object} model.ErrorResponse "SERVICE_UNAVAILABLE: database tidak bisa dihubungi"
+// @Router /health [get]
 func (s *HealthService) Check(c *fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.UserContext(), pingTimeout)
 	defer cancel()
