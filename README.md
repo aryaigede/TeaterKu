@@ -320,14 +320,14 @@ seed.go          data awal
 
 Arah dependency: `route → service → repository → model`.
 
-## Anggota Kelompok
+## Anggota dan Pembagian Kerja
 
-| Nama | NIM | Peran                                   |
-| ---- | --- | --------------------------------------- |
-| Arya | 127 | Git Master, film, reservasi             |
-| Isa  | 130 | Database, Docker, studio, jadwal tayang |
-| Ryan | 129 | Helper, genre, laporan                  |
-| Fina | 128 | Autentikasi, hak akses, dokumentasi     |
+| Nama | NIM | Sudah dikerjakan                                                                           | Berikutnya            |
+| ---- | --- | ------------------------------------------------------------------------------------------ | --------------------- |
+| Arya | 127 | Git Master, kerangka aplikasi, helper, koneksi database, film, Swagger, kerangka reservasi | Reservasi             |
+| Isa  | 130 | Docker, koleksi Postman, kerangka dan aturan waktu studio dan jadwal tayang                | Studio, jadwal tayang |
+| Ryan | 129 | Genre, kerangka laporan, gambar ERD                                                        | Laporan               |
+| Fina | 128 | Keamanan (bcrypt, JWT, hak akses), auth, user dan role, unit test film                     | –                     |
 
 ## Sumber Bantuan
 
