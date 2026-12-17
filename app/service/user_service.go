@@ -70,8 +70,16 @@ func (s *UserService) List(c *fiber.Ctx) error {
 }
 
 func (s *UserService) ChangeRole(c *fiber.Ctx) error {
+	actor, ok := helper.CurrentUser(c)
+	if !ok {
+		return helper.Unauthorized("login diperlukan")
+	}
+
 	var req model.ChangeRoleRequest
 	if err := helper.ParseBody(c, &req); err != nil {
+		return err
+	}
+	if err := validateRoleChange(actor.UserID, c.Params("id")); err != nil {
 		return err
 	}
 
