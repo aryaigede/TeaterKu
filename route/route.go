@@ -17,6 +17,7 @@ type Services struct {
 	Studio      *service.StudioService
 	Showtime    *service.ShowtimeService
 	Reservation *service.ReservationService
+	Report      *service.ReportService
 }
 
 // Register memasang semua route di bawah /api/v1.
@@ -30,4 +31,5 @@ func Register(app *fiber.App, services Services) {
 	registerStudio(api, services.Studio)
 	registerShowtime(api, services.Showtime)
 	registerReservation(api, services.Reservation)
+	registerReport(api, services.Report)
 }
